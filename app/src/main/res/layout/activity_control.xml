@@ -1,14 +1,40 @@
 <?xml version="1.0" encoding="utf-8"?>
-<androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:app="http://schemas.android.com/apk/res-auto"
-    xmlns:tools="http://schemas.android.com/tools"
-    android:layout_width="match_parent"
-    android:layout_height="match_parent"
-    android:background="?attr/colorPrimary"
-    tools:context=".ControlActivity">
-
-    <WebView
-        android:id="@+id/webview"
-        android:layout_width="match_parent"
-        android:layout_height="match_parent" />
-</androidx.constraintlayout.widget.ConstraintLayout>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:background="@color/page">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:gravity="center_vertical" android:paddingStart="@dimen/screen_padding" android:paddingEnd="@dimen/gap_small">
+        <LinearLayout android:id="@+id/connectionDetails" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+            android:minHeight="@dimen/touch_target" android:gravity="center_vertical"
+            android:background="?attr/selectableItemBackground" android:focusable="true" android:clickable="true"
+            android:orientation="vertical" android:paddingTop="@dimen/gap_small" android:paddingBottom="@dimen/gap_small">
+            <TextView android:id="@+id/controllerName" style="@style/McLighting.Title" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:ellipsize="end" android:maxLines="1" android:text="@string/app_name"/>
+            <TextView android:id="@+id/connectionStatus" style="@style/McLighting.Detail" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:accessibilityLiveRegion="polite" android:text="@string/choose_device"/>
+        </LinearLayout>
+        <ImageButton android:id="@+id/id_connect" style="@style/McLighting.IconButton" android:contentDescription="@string/connect" app:srcCompat="@drawable/ic_baseline_connect_24"/>
+        <ImageButton android:id="@+id/id_list" style="@style/McLighting.IconButton" android:contentDescription="@string/devices" app:srcCompat="@drawable/ic_baseline_format_list_24"/>
+    </LinearLayout>
+    <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/border"/>
+    <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
+        <FrameLayout android:id="@+id/webContainer" android:layout_width="match_parent" android:layout_height="match_parent"/>
+        <ScrollView android:id="@+id/connectionPanel" android:layout_width="match_parent" android:layout_height="match_parent"
+            android:fillViewport="true" android:background="@color/page" android:padding="@dimen/screen_padding">
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:gravity="center_vertical" android:orientation="vertical">
+                <LinearLayout style="@style/McLighting.Panel" android:layout_width="match_parent"
+                    android:layout_height="wrap_content" android:orientation="vertical">
+                    <TextView android:id="@+id/connectionTitle" style="@style/McLighting.Title" android:layout_width="match_parent"
+                        android:layout_height="wrap_content" android:text="@string/choose_device"/>
+                    <TextView android:id="@+id/connectionHint" android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/gap_small" android:textColor="@color/muted" android:text="@string/choose_device_hint"/>
+                    <com.google.android.material.progressindicator.LinearProgressIndicator android:id="@+id/connectionProgress"
+                        android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="@dimen/gap"
+                        android:indeterminate="true" android:visibility="gone" app:indicatorColor="@color/accent" app:trackColor="@color/track"/>
+                    <com.google.android.material.button.MaterialButton android:id="@+id/connectionAction" style="@style/McLighting.Button"
+                        android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="@dimen/gap"
+                        android:text="@string/devices"/>
+                </LinearLayout>
+            </LinearLayout>
+        </ScrollView>
+    </FrameLayout>
+</LinearLayout>

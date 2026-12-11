@@ -1,0 +1,13 @@
+<resources>
+    <dimen name="touch_target">48dp</dimen>
+    <dimen name="screen_padding">14dp</dimen>
+    <dimen name="panel_padding">12dp</dimen>
+    <dimen name="gap_small">6dp</dimen>
+    <dimen name="gap">10dp</dimen>
+    <dimen name="panel_radius">9dp</dimen>
+    <dimen name="control_radius">7dp</dimen>
+    <dimen name="progress_thickness">5dp</dimen>
+    <dimen name="title_text">18sp</dimen>
+    <dimen name="body_text">14sp</dimen>
+    <dimen name="detail_text">12sp</dimen>
+</resources>

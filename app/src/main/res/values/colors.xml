@@ -1,11 +1,18 @@
-<?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="colorPrimary">#B236393E</color>
-    <color name="colorPrimaryDark">#36393e</color>
-    <color name="colorSecondary">#008577</color>
-    <color name="colorSecondaryVariant">#00574B</color>
-    <color name="colorCardItem">#B22C2F34</color>
-    <color name="colorAccent">#D81B60</color>
-    <color name="black">#FF000000</color>
-    <color name="white">#FFFFFFFF</color>
+    <color name="navy">#0B2D4D</color>
+    <color name="cyan">#00CFE8</color>
+    <color name="page">#FAF8F5</color>
+    <color name="section">#F3EEE8</color>
+    <color name="surface">#FFFFFF</color>
+    <color name="border">#E8DED5</color>
+    <color name="ink">#18324A</color>
+    <color name="muted">#52677A</color>
+    <color name="accent">#076C82</color>
+    <color name="selected">#E2F2EF</color>
+    <color name="track">#D9E3EC</color>
+    <color name="error">#641F18</color>
+    <color name="connection_warning">#775208</color>
+    <color name="error_surface">#F7E9E6</color>
+    <color name="control">#A7B4C0</color>
+    <color name="ic_launcher_background">#00CFE8</color>
 </resources>

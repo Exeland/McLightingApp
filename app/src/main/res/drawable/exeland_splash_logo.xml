@@ -1,0 +1,14 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="288dp"
+    android:height="288dp"
+    android:viewportWidth="288"
+    android:viewportHeight="288">
+    <!-- Fit the full wordmark inside the system splash icon mask. -->
+    <group android:scaleX="0.195" android:scaleY="0.195"
+        android:translateX="-14" android:translateY="68">
+        <path android:fillColor="@color/navy"
+            android:pathData="M375,403 L405,363 L393,342 L426,260 L484,314 L536,314 L595,260 L628,341 L617,363 L646,403 L559,484 L600,419 L568,411 L620,393 L576,342 L601,350 L605,341 L589,292 L545,329 L475,329 L432,292 L417,341 L421,350 L446,342 L401,393 L454,411 L421,419 L461,484 Z M439,377 L490,401 L496,425 L480,409 L463,401 Z M583,377 L531,401 L525,425 L541,409 L558,401 Z M500,450 L521,450 Q539,450 529,466 Q522,478 511,478 Q500,478 492,466 Q482,452 500,450 Z M450,442 L490,489 L510,501 L531,489 L572,442 L546,497 L510,522 L475,497 Z M1000,271 H1074 V453 H1245 V514 H1000 Z" />
+        <path android:fillColor="@color/cyan"
+            android:pathData="M650,271 H744 L814,342 L886,271 H981 L864,389 L984,514 H886 L814,437 L742,514 H645 L765,389 Z" />
+    </group>
+</vector>

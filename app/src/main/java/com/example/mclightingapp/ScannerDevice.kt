@@ -1,124 +1,147 @@
 package com.example.mclightingapp
 
-import android.util.Log
-import androidx.appcompat.app.AppCompatActivity
-import com.example.mclightingapp.util.inet4AddressFromInt
-import okhttp3.OkHttpClient
-import okhttp3.Request
-import okhttp3.ResponseBody
+import com.google.gson.JsonParser
+import kotlinx.coroutines.*
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import okhttp3.*
 import java.io.IOException
-import java.net.Inet4Address
-import java.net.NetworkInterface
-import java.net.SocketException
+import java.net.Proxy
+import java.util.concurrent.TimeUnit
+import kotlin.coroutines.resume
 
+internal enum class ProbeFailure(val label: String) {
+    NO_RESPONSE("No controller responded"),
+    NETWORK("Network connection failed"),
+    TIMEOUT("HTTP request timed out"),
+    AUTHORIZATION("HTTP authorization required"),
+    INCOMPATIBLE("Incompatible HTTP response"),
+    BINDING("Wi-Fi binding denied. Check VPN or device network policy.")
+}
 
-class ScannerDevice {
-    private lateinit var activity: AppCompatActivity
-    private lateinit var scanThread: Thread
-    private lateinit var request: Request
-    private val client = OkHttpClient()
+internal class ScannerDevice(
+    client: OkHttpClient = OkHttpClient(),
+    private val log: (String, Throwable?) -> Unit = { _, _ -> }
+) {
+    internal class ProbeException(val failure: ProbeFailure) : IOException()
+    private val client = client.newBuilder()
+        .proxy(Proxy.NO_PROXY)
+        .followRedirects(false)
+        .followSslRedirects(false)
+        .retryOnConnectionFailure(false)
+        .connectTimeout(650, TimeUnit.MILLISECONDS)
+        .readTimeout(1000, TimeUnit.MILLISECONDS)
+        .dispatcher(Dispatcher().apply { maxRequests = 8; maxRequestsPerHost = 8 })
+        .build()
 
-    companion object {
-        val TAG: String = ScannerDevice::class.java.name
-    }
-
-    fun startScan(activity: AppCompatActivity, addItem: (item: DevListItem) -> Unit) {
-        this.activity = activity
-
-        scanThread = Thread() {
-            val netInterfaces = NetworkInterface.getNetworkInterfaces()
-
-            for (ni in netInterfaces){
-                for (addr in ni.interfaceAddresses){
-                    val nwAdr = addr.address
-                    val baseIp =  inet4AddressFromInt(
-                        "",
-                        nwAdr.hashCode() and 0xffffff00.toInt()
-                    )
-
-                    if (nwAdr.isLoopbackAddress || (nwAdr !is Inet4Address)) {
-                        continue
+    suspend fun scan(
+        addresses: List<String>,
+        onFailure: (ProbeFailure) -> Unit = {},
+        onChecked: (DevListItem?) -> Unit
+    ) = coroutineScope {
+        val permits = Semaphore(8)
+        addresses.distinct().forEach { address ->
+            launch {
+                permits.withPermit {
+                    val device = try {
+                        probe(address).also { if (it == null) onFailure(ProbeFailure.INCOMPATIBLE) }
+                    } catch (e: ProbeException) {
+                        if (e.failure == ProbeFailure.BINDING) throw e
+                        onFailure(e.failure)
+                        null
                     }
-
-                    for (i in 1..254) {
-                        var adrs = inet4AddressFromInt("",baseIp.hashCode() + i)
-
-                        val isReachable = try {
-                            adrs.isReachable(200)
-                        } catch (ex: SocketException) {
-                            ex.printStackTrace()
-                            false
-                        }
-
-                        if (activity.isDestroyed) {
-                            Log.d("MyLog", "ScannerDevice thread closed")
-                            return@Thread
-                        }
-
-                        Log.d("MyLog", "Adress: ${adrs.toString()} ${isReachable.toString()}")
-
-                        if (!isReachable) continue
-
-                        var mac = ""
-                        var response = requestGet(adrs, "run?cmd=getdevtype")
-                        val txt = response?.string()
-
-                        Log.d("MyLog", "MAC: $mac")
-                        Log.d("MyLog", "Response: $txt")
-
-                        if (txt != "McLighting") continue
-
-                        var name = "scanned"
-                        response = requestGet(adrs, "run?cmd=getname")
-                        name = response?.string().toString()
-
-                        if(name.isNullOrBlank()) continue
-
-                        activity.runOnUiThread {
-                            addItem(DevListItem(name, adrs.toString(), mac))
-                        }
-
-                    }
-
+                    ensureActive()
+                    onChecked(device)
                 }
             }
-
         }
-        scanThread.start()
     }
 
-    private fun requestGet(adrs: Inet4Address, message: String) : ResponseBody? {
-        var url = "http:/${adrs.toString()}/$message"
-
-        Log.d("MyLog", "Send Request: $url")
-        request = Request.Builder().url(url).build()
-
-        return try {
-            var response = client.newCall(request).execute()
-            if (response.isSuccessful) {
-                response.body()
-            } else {
-                null
+    private suspend fun probe(address: String): DevListItem? {
+        val discovery = request(address, "/discovery.json", 2048)
+        if (discovery.code == 200) return parseDiscovery(discovery.body, address)
+        if (discovery.code != 404) return null
+        val type = get(address, "/run?cmd=getdevtype")
+        val name = when (type) {
+            "McLighting" -> get(address, "/run?cmd=getname")?.takeIf {
+                it.length in 1..96 && it.none { ch -> ch.isISOControl() || ch == '<' || ch == '>' }
             }
-        } catch (i: IOException) {
-            null
+            "OK" -> if (get(address, "/run?cmd=getname") == "OK" &&
+                isFirmwareInfo(get(address, "/info.json"))) "McLighting" else null
+            else -> if (isLoginPage(get(address, "/login.html"))) "McLighting" else null
+        }
+        return name?.let { DevListItem(it, address, "", lastSeen = System.currentTimeMillis()) }
+    }
+
+    private fun isFirmwareInfo(body: String?): Boolean {
+        if (body == null) return false
+        return try {
+            val info = JsonParser().parse(body).asJsonObject
+            info.get("firmware")?.asString == "McLightingIDF" &&
+                info.get("api_version")?.asInt == 1
+        } catch (_: RuntimeException) {
+            false
         }
     }
 
-    sealed class ScanProgress {
-        object ScanNotStarted : ScanProgress()
-        data class ScanRunning(val progress: Double) : ScanProgress()
-        object ScanFinished : ScanProgress()
+    private fun isLoginPage(body: String?) = body != null &&
+        "class=\"brand-product\">McLighting</span>" in body &&
+        "id=\"lgpsw\"" in body && "src=\"js/site.js\"" in body &&
+        "class=\"login-page\"" in body && "id=\"login_btn\"" in body &&
+        "aria-label=\"Exeland Lab\"" in body
 
+    private data class HttpReply(val code: Int, val body: String)
 
-        operator fun plus(progress: Double) = when (this) {
-            is ScanNotStarted -> ScanRunning(
-                progress
-            )
-            is ScanRunning -> ScanRunning(
-                this.progress + progress
-            )
-            is ScanFinished -> ScanFinished
+    private suspend fun get(address: String, path: String) = request(address, path, 16384).body.trim()
+
+    private suspend fun request(address: String, path: String, maxBytes: Int): HttpReply =
+        withTimeoutOrNull(1500) {
+            suspendCancellableCoroutine { continuation ->
+                val request = Request.Builder().url("http://$address$path").header("Connection", "close").build()
+                val call = client.newCall(request)
+                continuation.invokeOnCancellation { call.cancel() }
+                call.enqueue(object : Callback {
+                    override fun onFailure(call: Call, e: IOException) {
+                        if (continuation.isActive) {
+                            log("$address$path: ${e.javaClass.simpleName}", e)
+                            val failure = when (e) {
+                                is java.net.SocketTimeoutException -> ProbeFailure.TIMEOUT
+                                is java.net.SocketException -> if ("Binding socket to network" in e.message.orEmpty())
+                                    ProbeFailure.BINDING else ProbeFailure.NETWORK
+                                is java.net.ConnectException -> if ("ECONNREFUSED" in e.message.orEmpty())
+                                    ProbeFailure.NO_RESPONSE else ProbeFailure.NETWORK
+                                else -> ProbeFailure.NETWORK
+                            }
+                            continuation.resumeWith(Result.failure(ProbeException(failure)))
+                        }
+                    }
+
+                    override fun onResponse(call: Call, response: Response) {
+                        val result = try {
+                            response.use {
+                                log("$address$path: HTTP ${it.code()}", null)
+                                if (it.code() == 401 || it.code() == 403)
+                                    throw ProbeException(ProbeFailure.AUTHORIZATION)
+                                HttpReply(it.code(), if (it.code() != 200) ""
+                                else {
+                                    val source = it.body()?.source()
+                                    if (source == null || source.request(maxBytes.toLong() + 1)) ""
+                                    else source.readUtf8()
+                                })
+                            }
+                        } catch (e: IOException) {
+                            if (continuation.isActive) log("$address$path: response read failed", e)
+                            val failure = (e as? ProbeException)?.failure ?: if (e is java.net.SocketTimeoutException)
+                                ProbeFailure.TIMEOUT else ProbeFailure.NETWORK
+                            continuation.resumeWith(Result.failure(ProbeException(failure)))
+                            return
+                        }
+                        continuation.resume(result)
+                    }
+                })
+            }
+        } ?: run {
+            log("$address$path: HTTP call deadline exceeded", null)
+            throw ProbeException(ProbeFailure.TIMEOUT)
         }
-    }
 }

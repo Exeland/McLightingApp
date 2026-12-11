@@ -3,14 +3,14 @@
     xmlns:app="http://schemas.android.com/apk/res-auto">
     <item
         android:id="@+id/id_connect"
-        android:title="Connect"
+        android:title="@string/connect"
         android:orderInCategory="100"
         app:showAsAction="ifRoom"
         android:icon="@drawable/ic_baseline_connect_24"
     />
     <item
         android:id="@+id/id_list"
-        android:title="Connect"
+        android:title="@string/devices"
         android:orderInCategory="100"
         app:showAsAction="ifRoom"
         android:icon="@drawable/ic_baseline_format_list_24"

@@ -1,0 +1,50 @@
+<resources>
+    <style name="ShapeAppearance.McLighting.Panel" parent="">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSize">@dimen/panel_radius</item>
+    </style>
+    <style name="McLighting.Panel" parent="">
+        <item name="android:background">@drawable/exeland_panel</item>
+        <item name="android:padding">@dimen/panel_padding</item>
+    </style>
+    <style name="McLighting.Title" parent="">
+        <item name="android:textColor">@color/navy</item>
+        <item name="android:textSize">@dimen/title_text</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+    <style name="McLighting.Detail" parent="">
+        <item name="android:textColor">@color/muted</item>
+        <item name="android:textSize">@dimen/detail_text</item>
+    </style>
+    <style name="McLighting.IconButton" parent="Widget.AppCompat.ImageButton">
+        <item name="android:layout_width">@dimen/touch_target</item>
+        <item name="android:layout_height">@dimen/touch_target</item>
+        <item name="android:background">?attr/selectableItemBackgroundBorderless</item>
+        <item name="android:padding">@dimen/panel_padding</item>
+        <item name="android:tint">@color/navy</item>
+    </style>
+    <style name="McLighting.Button" parent="Widget.MaterialComponents.Button">
+        <item name="android:minHeight">@dimen/touch_target</item>
+        <item name="android:minWidth">@dimen/touch_target</item>
+        <item name="android:insetTop">0dp</item>
+        <item name="android:insetBottom">0dp</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="cornerRadius">@dimen/control_radius</item>
+    </style>
+    <style name="McLighting.Outline" parent="Widget.MaterialComponents.Button.OutlinedButton">
+        <item name="android:minHeight">@dimen/touch_target</item>
+        <item name="android:minWidth">@dimen/touch_target</item>
+        <item name="android:insetTop">0dp</item>
+        <item name="android:insetBottom">0dp</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="strokeColor">@color/control</item>
+        <item name="cornerRadius">@dimen/control_radius</item>
+    </style>
+    <style name="McLighting.Field" parent="Widget.MaterialComponents.TextInputLayout.OutlinedBox">
+        <item name="boxStrokeColor">@color/accent</item>
+        <item name="boxCornerRadiusTopStart">@dimen/control_radius</item>
+        <item name="boxCornerRadiusTopEnd">@dimen/control_radius</item>
+        <item name="boxCornerRadiusBottomStart">@dimen/control_radius</item>
+        <item name="boxCornerRadiusBottomEnd">@dimen/control_radius</item>
+    </style>
+</resources>

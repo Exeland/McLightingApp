@@ -1,43 +1,24 @@
 <?xml version="1.0" encoding="utf-8"?>
-<androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:app="http://schemas.android.com/apk/res-auto"
-    xmlns:tools="http://schemas.android.com/tools"
-    android:layout_width="match_parent"
-    android:layout_height="match_parent"
-    android:background="?attr/colorPrimary"
-    tools:context=".SavedDeviceActivity">
-
-
-    <androidx.recyclerview.widget.RecyclerView
-        android:id="@+id/rcViewSavedDev"
-        android:layout_width="0dp"
-        android:layout_height="0dp"
-        android:layout_marginStart="3dp"
-        android:layout_marginTop="3dp"
-        android:layout_marginEnd="3dp"
-        android:layout_marginBottom="3dp"
-        app:layout_constraintBottom_toBottomOf="parent"
-        app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintHorizontal_bias="0.0"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toTopOf="parent"
-        tools:listitem="@layout/list_item_device" >
-
-    </androidx.recyclerview.widget.RecyclerView>
-
-    <com.google.android.material.floatingactionbutton.FloatingActionButton
-        android:id="@+id/btnAddDevice"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginBottom="60dp"
-        android:clickable="true"
-        android:contentDescription="@string/Add"
-        app:backgroundTint="@color/colorSecondaryVariant"
-        app:layout_constraintBottom_toBottomOf="parent"
-        app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintHorizontal_bias="0.498"
-        app:layout_constraintStart_toStartOf="parent"
-        app:rippleColor="@color/colorSecondaryVariant"
-        app:srcCompat="@android:drawable/ic_input_add" />
-
-</androidx.constraintlayout.widget.ConstraintLayout>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:background="@color/page">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:gravity="center_vertical" android:paddingStart="@dimen/gap_small" android:paddingEnd="@dimen/screen_padding">
+    <ImageButton android:id="@+id/backButton" style="@style/McLighting.IconButton" android:contentDescription="@string/back" app:srcCompat="@drawable/exeland_back"/>
+    <TextView style="@style/McLighting.Title" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/devices"/>
+</LinearLayout>
+    <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/border"/>
+    <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
+        <androidx.recyclerview.widget.RecyclerView android:id="@+id/rcViewSavedDev" android:layout_width="match_parent"
+            android:layout_height="match_parent" android:clipToPadding="false" android:padding="@dimen/screen_padding"/>
+        <LinearLayout android:id="@+id/emptyDevices" style="@style/McLighting.Panel" android:layout_width="match_parent"
+            android:layout_margin="@dimen/screen_padding" android:layout_gravity="center" android:layout_height="wrap_content"
+            android:orientation="vertical" android:visibility="gone">
+            <TextView style="@style/McLighting.Title" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/no_devices"/>
+            <TextView style="@style/McLighting.Detail" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/gap_small" android:text="@string/no_devices_hint"/>
+        </LinearLayout>
+    </FrameLayout>
+    <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/border"/>
+    <com.google.android.material.button.MaterialButton android:id="@+id/btnAddDevice" style="@style/McLighting.Button"
+        android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_margin="@dimen/screen_padding"
+        android:text="@string/add_device" app:icon="@drawable/exeland_add" app:iconGravity="textStart"/>
+</LinearLayout>
