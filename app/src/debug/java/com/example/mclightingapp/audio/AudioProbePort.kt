@@ -13,7 +13,7 @@ import org.json.JSONObject
 import java.util.concurrent.atomic.AtomicBoolean
 
 @RequiresApi(Build.VERSION_CODES.M)
-internal class AudioProbePort(view: WebView, origin: String, token: String) {
+class AudioProbePort(view: WebView, origin: String, token: String) {
     private val main = Handler(Looper.getMainLooper())
     private val dirty = AtomicBoolean(true)
     private val posted = AtomicBoolean(false)

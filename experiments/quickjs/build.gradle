@@ -5,6 +5,7 @@ buildscript {
 
 plugins {
     id 'com.android.application' version '9.5.3'
+    id 'com.android.library' version '9.5.3' apply false
 }
 
 android {
@@ -21,7 +22,7 @@ android {
 
     buildTypes {
         debug {
-            manifestPlaceholders.debugAudioApplication = "com.example.mclightingapp.audio.QuickJsApplication"
+            manifestPlaceholders.debugAudioApplication = "com.example.mclightingapp.audio.AudioProcessingApplication"
         }
     }
 
@@ -44,7 +45,6 @@ android {
         }
         debug {
             kotlin.srcDir '../../app/src/debug/java'
-            kotlin.exclude '**/AudioCaptureService.kt'
             assets.srcDir '../../app/src/debug/assets'
         }
     }
@@ -63,83 +63,13 @@ dependencies {
     implementation 'com.google.android.material:material:1.7.0'
     implementation 'com.google.code.gson:gson:2.8.5'
     implementation 'androidx.constraintlayout:constraintlayout:2.1.4'
+    implementation 'org.jetbrains.kotlin:kotlin-stdlib:2.4.21'
+    implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0'
     implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0'
     implementation 'com.squareup.okhttp3:okhttp:3.10.0'
-    debugImplementation 'io.github.dokar3:quickjs-kt-android:1.0.18'
+    implementation project(':audio-core')
 }
 
 dependencies {
     testImplementation 'junit:junit:4.13.2'
 }
-
-configurations.matching { it.name.endsWith('UnitTestRuntimeClasspath') }.configureEach {
-    resolutionStrategy.dependencySubstitution {
-        substitute(module('io.github.dokar3:quickjs-kt-android'))
-            .using(module('io.github.dokar3:quickjs-kt-jvm:1.0.18'))
-    }
-}
-
-def firmwareAudio = provider { file('canonical-audio-003c') }
-def canonicalFiles = [
-    'audio_protocol.mjs': '420bcddbc6ca822fe9b8527c3daf47e23812e7eaeefd8986e91ba9c827221430',
-    'audio_analyzer.mjs': '0cffa65efab4996e8f65767a4c094d1075b13bcf5241735ec8b5ea5268b5b848',
-    'audio_modulator.mjs': 'accaaac5e8ed4310466deb79af1dcffb152164f3743a46c03e91d0e7a4e13f76'
-]
-def imported = layout.buildDirectory.dir('generated/audio-assets')
-def verifyAudio = tasks.register('verifyCanonicalAudio') {
-    inputs.property('hashes', canonicalFiles)
-    doLast {
-        canonicalFiles.each { name, expected ->
-            File source = new File(firmwareAudio.get(), name)
-            if (!source.isFile() ||
-                java.security.MessageDigest.getInstance('SHA-256').digest(source.bytes)
-                    .encodeHex().toString() != expected.toLowerCase(java.util.Locale.ROOT)) {
-                throw new GradleException("Canonical audio file missing or changed: " + source)
-            }
-        }
-    }
-}
-def importAudio = tasks.register('importCanonicalAudio', Copy) {
-    dependsOn(verifyAudio)
-    from(firmwareAudio) { include canonicalFiles.keySet() }
-    into(imported.map { it.dir('quickjs') })
-}
-android.sourceSets.debug.assets.srcDir(imported.get().asFile)
-tasks.matching { it.name == 'mergeDebugAssets' }.configureEach { dependsOn(importAudio) }
-
-
-
-
-
-// Add the capture intent at the experimental integration seam.
-def captureSource = file('../../app/src/debug/java/com/example/mclightingapp/audio/AudioCaptureService.kt')
-def experimentalCapture = tasks.register('generateExperimentalCapture') {
-    def seam = '(application as? AudioPcmSink.Factory)?.createAudioPcmSink()'
-    inputs.file(captureSource)
-    outputs.dir(layout.buildDirectory.dir('generated/experimental-capture'))
-    doLast {
-        def source = captureSource.getText('UTF-8')
-        if (source.count(seam) != 1) throw new GradleException('Review experimental capture integration seam')
-        def output = outputs.files.singleFile
-        output.mkdirs()
-        new File(output, 'ExperimentAudioCaptureService.kt').setText(
-            source.replace(seam, '(application as QuickJsApplication).createAudioPcmSink(intent) { reason -> terminate(reason) }'), 'UTF-8')
-    }
-}
-android.sourceSets.debug.kotlin.srcDir(layout.buildDirectory.dir('generated/experimental-capture').get().asFile)
-tasks.matching { it.name == 'compileDebugKotlin' }.configureEach { dependsOn(experimentalCapture) }
-
-tasks.withType(Test).configureEach {
-    dependsOn(importAudio)
-    inputs.dir(file("src/debug/assets/quickjs"))
-    inputs.dir(file("src/testDebug/modulation-v1"))
-    systemProperty 'audio.v1', file('src/debug/assets/quickjs/v1').absolutePath
-    systemProperty 'audio.v1Fixtures', file('src/testDebug/modulation-v1').absolutePath
-    systemProperty 'audio.localBridge', file('src/debug/assets/quickjs/local-pcm.mjs').absolutePath
-    systemProperty 'audio.assets', imported.get().dir('quickjs').asFile.absolutePath
-    systemProperty 'audio.bridge', file('src/debug/assets/quickjs/pcm-bridge.mjs').absolutePath
-    systemProperty 'audio.realtimeBridge', file('src/debug/assets/quickjs/realtime-pcm.mjs').absolutePath
-    systemProperty 'audio.modulationFixtures', file('src/testDebug/fixtures').absolutePath
-    systemProperty 'audio.referenceScript', file('node-reference.mjs').absolutePath
-}
-

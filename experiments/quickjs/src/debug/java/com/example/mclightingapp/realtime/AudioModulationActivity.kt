@@ -14,6 +14,7 @@ import android.view.View
 import android.widget.*
 import androidx.core.content.ContextCompat
 import com.example.mclightingapp.*
+import com.example.mclightingapp.audio.AudioCaptureRequest
 import com.example.mclightingapp.audio.AudioCaptureService
 import com.example.mclightingapp.audio.ModulationCaptureState
 import org.json.JSONObject
@@ -290,18 +291,18 @@ class AudioModulationActivity : Activity() {
             store.select(device)
             val id = sources.indexOf(source.selectedItem.toString()) + 1
             pending = Intent(this, AudioCaptureService::class.java)
-                .putExtra("source", id).putExtra("signal", 5)
+                .putExtra(AudioCaptureRequest.SOURCE, id).putExtra(AudioCaptureRequest.SIGNAL, 5)
                 .putExtra(ModulationCaptureState.EXTRA, idToken)
-                .putExtra("directUdp", direct)
-                .putExtra("directSettings", ModulationSettings.json.get().takeIf { direct })
-                .putExtra("directIds", group.mapNotNull { it.deviceId }.toTypedArray())
-                .putExtra("directHosts", group.map { it.ip.trimStart('/') }.toTypedArray())
-                .putExtra("udpModulation", udp)
-                .putExtra("udpSettings", udpSettings.takeIf { udp })
-                .putExtra("localModulation", mode.selectedItemPosition == 1)
-                .putExtra("modulate", true).putExtra("rate", listOf(10, 25, 50)[rate.selectedItemPosition])
-                .putExtra("realtimeDeviceId", device.deviceId).putExtra("realtimeAddress", device.ip.trimStart('/'))
-                .putExtra("password", secret.takeIf { it.isNotEmpty() })
+                .putExtra(AudioCaptureRequest.DIRECT, direct)
+                .putExtra(AudioCaptureRequest.DIRECT_SETTINGS, ModulationSettings.json.get().takeIf { direct })
+                .putExtra(AudioCaptureRequest.DIRECT_IDS, group.mapNotNull { it.deviceId }.toTypedArray())
+                .putExtra(AudioCaptureRequest.DIRECT_HOSTS, group.map { it.ip.trimStart('/') }.toTypedArray())
+                .putExtra(AudioCaptureRequest.UDP, udp)
+                .putExtra(AudioCaptureRequest.UDP_SETTINGS, udpSettings.takeIf { udp })
+                .putExtra(AudioCaptureRequest.LOCAL, mode.selectedItemPosition == 1)
+                .putExtra(AudioCaptureRequest.MODULATE, true).putExtra(AudioCaptureRequest.RATE, listOf(10, 25, 50)[rate.selectedItemPosition])
+                .putExtra(AudioCaptureRequest.DEVICE_ID, device.deviceId).putExtra(AudioCaptureRequest.ADDRESS, device.ip.trimStart('/'))
+                .putExtra(AudioCaptureRequest.PASSWORD, secret.takeIf { it.isNotEmpty() })
             password.text.clear()
             if (id != 1 && checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
                 permissionInFlight = true
@@ -382,7 +383,7 @@ class AudioModulationActivity : Activity() {
 
     private fun continueStart() {
         val intent = pending ?: return
-        if (intent.getIntExtra("source", 0) == 3) {
+        if (intent.getIntExtra(AudioCaptureRequest.SOURCE, 0) == 3) {
             permissionInFlight = true
             startActivityForResult(getSystemService(MediaProjectionManager::class.java)
                 .createScreenCaptureIntent(), PLAYBACK_PERMISSION)
@@ -404,8 +405,9 @@ class AudioModulationActivity : Activity() {
         if (code != PLAYBACK_PERMISSION) return
         permissionInFlight = false
         val intent = pending ?: return
-        if (result == RESULT_OK && data != null) {
-            startCapture(intent.putExtra("projection", data).putExtra("result", result))
+        val request = AudioCaptureRequest.withProjection(intent, result, data)
+        if (request != null) {
+            startCapture(request)
         } else {
             abortPending("Playback capture cancelled")
         }

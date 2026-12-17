@@ -4,6 +4,9 @@
 
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
 
     <application
         android:allowBackup="true"
@@ -17,6 +20,7 @@
         android:usesCleartextTraffic="true"
         android:theme="@style/Theme.McLightingApp"
         tools:targetApi="31">
+        <activity android:name=".MusicLightingActivity" android:exported="false" />
         <activity
             android:name=".ScanDevicesActivity"
             android:exported="false">

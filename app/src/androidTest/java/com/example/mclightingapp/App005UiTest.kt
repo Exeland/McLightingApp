@@ -90,6 +90,7 @@ class App005UiTest {
             }
 
             ActivityScenario.launch(ControlActivity::class.java).use { scenario ->
+                instrumentation.selectSavedDevice(checkNotNull(controller.userName))
                 await("Protected WEB page with live native status") {
                     read(scenario) {
                         val browser = it.findViewById<android.view.ViewGroup>(R.id.webContainer).getChildAt(0) as? WebView
@@ -100,8 +101,10 @@ class App005UiTest {
                 SystemClock.sleep(1200)
                 capture("05-control-ru")
             }
-            store.select(DevListItem("esp_5820", "10.0.2.2:8765", "", "mclighting-ab12cd34ef57"))
+            val protected = DevListItem("esp_5820", "10.0.2.2:8765", "", "mclighting-ab12cd34ef57")
+            store.save(listOf(protected))
             ActivityScenario.launch(ControlActivity::class.java).use {
+                instrumentation.selectSavedDevice(protected.name)
                 await("Blank native authorization form") {
                     val root = instrumentation.uiAutomation.rootInActiveWindow
                     root?.findAccessibilityNodeInfosByText("Запомнить пароль").orEmpty().isNotEmpty()
@@ -109,12 +112,14 @@ class App005UiTest {
                 capture("06-auth-ru")
             }
 
-            store.select(controller.copy(ip = "192.0.2.250"))
+            store.save(listOf(controller.copy(ip = "192.0.2.250")))
             ActivityScenario.launch(ControlActivity::class.java).use { scenario ->
-                await("Specific connection failure") {
+                instrumentation.selectSavedDevice(checkNotNull(controller.userName))
+                await("Recovery for an address outside the current subnet") {
                     read(scenario) {
-                        it.findViewById<TextView>(R.id.connectionTitle).text == it.getString(R.string.issue_route) &&
-                            it.findViewById<View>(R.id.id_list).isEnabled
+                        val title = it.findViewById<TextView>(R.id.connectionTitle).text
+                        (title == it.getString(R.string.reconnecting) || title == it.getString(R.string.issue_identity)) &&
+                            it.findViewById<View>(R.id.controllerMenu).isEnabled
                     }
                 }
                 capture("07-connection-ru")
@@ -153,5 +158,28 @@ class App005UiTest {
             assertTrue(image.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it))
         }
         image.recycle()
+    }
+}
+
+internal fun android.app.Instrumentation.selectSavedDevice(name: String) {
+    val deadline = SystemClock.elapsedRealtime() + 35000
+    val automation = uiAutomation
+    val original = automation.serviceInfo
+    automation.serviceInfo = automation.serviceInfo.apply {
+        flags = flags or android.accessibilityservice.AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS
+    }
+    try {
+        while (SystemClock.elapsedRealtime() < deadline) {
+            val list = automation.rootInActiveWindow
+                ?.findAccessibilityNodeInfosByViewId("${targetContext.packageName}:id/rcViewSavedDev")
+                ?.firstOrNull()
+            var row = list?.findAccessibilityNodeInfosByText(name)?.firstOrNull()
+            while (row != null && !row.isClickable) row = row.parent
+            if (row?.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK) == true) return
+            SystemClock.sleep(250)
+        }
+        fail("Saved device picker did not open $name")
+    } finally {
+        automation.serviceInfo = original
     }
 }

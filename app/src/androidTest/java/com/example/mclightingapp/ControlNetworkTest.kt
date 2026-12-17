@@ -29,7 +29,9 @@ class ControlNetworkTest {
         val ip = requireNotNull(parseIpv4(address.orEmpty()))
         val context = instrumentation.targetContext
         val manager = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
-        val local = requireNotNull(selectLocalNetwork(manager))
+        val selected = controllerRoute(manager)
+        assumeTrue(selected.vpn == null)
+        val local = requireNotNull(selected.local)
         require(ip in local.hosts && ip != local.ip)
         val previous = if (Build.VERSION.SDK_INT >= 23) manager.boundNetworkForProcess
             else ConnectivityManager.getProcessDefaultNetwork()
@@ -42,7 +44,7 @@ class ControlNetworkTest {
         var browser: WebView? = null
         try {
             lateinit var connection: ControlNetworkController.Connection
-            instrumentation.runOnMainSync { connection = route.connect(local) }
+            instrumentation.runOnMainSync { connection = route.connect(selected) }
             connection.verifySockets()
             instrumentation.runOnMainSync {
                 browser = WebView(context).apply {
@@ -103,6 +105,7 @@ class ControlNetworkTest {
         val context = instrumentation.targetContext
         val preferences = context.getSharedPreferences(WiFiConstants.SAVED_DEVICE_PREFERENCES, Context.MODE_PRIVATE)
         val previous = preferences.getString(WiFiConstants.LAST_DEVICE, null)
+        val previousDevices = preferences.getString("devices_v2", null)
         val manager = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
         val local = requireNotNull(selectLocalNetwork(manager))
         val boundBefore = manager.boundNetworkForProcess
@@ -112,9 +115,10 @@ class ControlNetworkTest {
                 DevListItem("Route simulator", "10.0.2.2", "", "mclighting-ab12cd34ef56"),
                 DevListItem("Other route simulator", "10.0.2.2:8765", "", "mclighting-ab12cd34ef57")
             )
+            store.save(devices)
             for (device in devices) {
-                store.select(device)
                 ActivityScenario.launch(ControlActivity::class.java).use { scenario ->
+                    instrumentation.selectSavedDevice(device.name)
                     val result = CountDownLatch(1)
                     val deadline = android.os.SystemClock.elapsedRealtime() + 20000
                     while (result.count > 0 && android.os.SystemClock.elapsedRealtime() < deadline) {
@@ -139,6 +143,8 @@ class ControlNetworkTest {
             preferences.edit().apply {
                 if (previous == null) remove(WiFiConstants.LAST_DEVICE)
                 else putString(WiFiConstants.LAST_DEVICE, previous)
+                if (previousDevices == null) remove("devices_v2")
+                else putString("devices_v2", previousDevices)
             }.commit()
         }
     }

@@ -12,7 +12,8 @@
                 android:layout_height="wrap_content" android:accessibilityLiveRegion="polite" android:text="@string/choose_device"/>
         </LinearLayout>
         <ImageButton android:id="@+id/id_connect" style="@style/McLighting.IconButton" android:contentDescription="@string/connect" app:srcCompat="@drawable/ic_baseline_connect_24"/>
-        <ImageButton android:id="@+id/id_list" style="@style/McLighting.IconButton" android:contentDescription="@string/devices" app:srcCompat="@drawable/ic_baseline_format_list_24"/>
+        <ImageButton android:id="@+id/controllerMenu" style="@style/McLighting.IconButton"
+            android:contentDescription="@string/controller_menu" app:srcCompat="@drawable/exeland_more"/>
     </LinearLayout>
     <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/border"/>
     <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">

@@ -4,7 +4,6 @@ import android.net.ConnectivityManager
 import android.net.LinkProperties
 import android.net.Network
 import android.net.NetworkCapabilities
-import android.net.NetworkRequest
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -17,20 +16,19 @@ internal class ControlNetworkController(
     private val manager: ConnectivityManager,
     private val onNetworkLost: () -> Unit
 ) {
-    internal inner class Connection(val local: LocalNetwork) {
+    internal inner class Connection(val route: ControllerRoute) {
+        val local get() = route.local
         @Volatile private var valid = true
-        val client: OkHttpClient = OkHttpClient.Builder()
-            .socketFactory(local.network.socketFactory)
-            .build()
+        val client: OkHttpClient = route.client(manager, requireBinding = true)
 
-        fun isBound(): Boolean = valid && boundNetwork() == local.network
+        fun isBound(): Boolean = isCurrent()
 
-        fun isCurrent(): Boolean = isBound() && selectLocalNetwork(manager) == local
+        fun isCurrent(): Boolean = valid && route.isCurrent(manager, requireBinding = true)
 
         fun verifySockets() {
             if (!isCurrent()) throw SessionException(SessionFailure.ROUTE)
             try {
-                local.network.socketFactory.createSocket().close()
+                route.socketNetwork?.socketFactory?.createSocket()?.close()
             } catch (e: IOException) {
                 Log.w(TAG, "Local socket preflight failed: ${e.javaClass.simpleName}")
                 throw SessionException(SessionFailure.ROUTE)
@@ -49,17 +47,20 @@ internal class ControlNetworkController(
     private var current: Connection? = null
     private var previousBinding: Network? = null
 
-    fun connect(local: LocalNetwork): Connection {
+    fun connect(route: ControllerRoute): Connection {
         owner?.onNetworkLost?.invoke()
         check(current == null && owner == null)
-        val connection = Connection(local)
+        val latest = controllerRoute(manager)
+        latest.prepareSystemRouting(manager)
+        if (!route.available || latest != route) throw SessionException(SessionFailure.ROUTE)
+        val connection = Connection(route)
         val oldBinding = boundNetwork()
-        Log.i(TAG, "Before bind: default=${defaultNetwork()}, selected=${local.network}, process=$oldBinding")
-        if (!bindProcess(local.network)) {
-            Log.w(TAG, "Android rejected process binding to ${local.network}")
+        Log.i(TAG, "Before bind: default=${defaultNetwork()}, selected=${route.socketNetwork}, process=$oldBinding")
+        if (!bindControllerProcess(manager, route.socketNetwork)) {
+            Log.w(TAG, "Android rejected controller process routing")
             throw SessionException(SessionFailure.ROUTE)
         }
-        previousBinding = oldBinding
+        previousBinding = oldBinding.takeIf { route.vpn == null }
         current = connection
         owner = this
         try {
@@ -69,23 +70,20 @@ internal class ControlNetworkController(
                     connection.invalidate()
                     main.post {
                         if (current === connection) {
-                            Log.i(TAG, "Local route changed: default=${defaultNetwork()}, selected=${local.network}, process=${boundNetwork()}")
+                            Log.i(TAG, "Local route changed: default=${defaultNetwork()}, process=${boundNetwork()}")
                             onNetworkLost()
                         }
                     }
                 }
-                override fun onLost(network: Network) = validate(network == local.network)
+                override fun onAvailable(network: Network) = validate()
+                override fun onLost(network: Network) = validate(network == route.socketNetwork || network == route.vpn)
                 override fun onLinkPropertiesChanged(network: Network, properties: LinkProperties) = validate()
                 override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) = validate()
             }
-            val localRequest = NetworkRequest.Builder()
-                .addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
-                .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
-                .addTransportType(NetworkCapabilities.TRANSPORT_ETHERNET).build()
-            manager.registerNetworkCallback(localRequest, listener)
+            manager.registerNetworkCallback(controllerNetworkRequest(), listener)
             callback = listener
             if (!connection.isCurrent()) throw SessionException(SessionFailure.ROUTE)
-            Log.i(TAG, "Bound: default=${defaultNetwork()}, selected=${local.network}, process=${boundNetwork()}")
+            Log.i(TAG, "Controller route: default=${defaultNetwork()}, process=${boundNetwork()}")
             return connection
         } catch (e: Exception) {
             close()
@@ -105,12 +103,13 @@ internal class ControlNetworkController(
             callback = null
             if (owner === this) {
                 owner = null
-                val restore = previousBinding
+                val restore = previousBinding.takeIf { activeControllerVpn(manager) == null }
                 previousBinding = null
                 try {
-                    if (boundNetwork() == connection.local.network && !bindProcess(restore)) {
+                    if (boundNetwork() == connection.route.socketNetwork && boundNetwork() != restore &&
+                        !bindControllerProcess(manager, restore)) {
                         Log.w(TAG, "Android rejected restoration of the previous process binding")
-                        if (restore != null && !bindProcess(null))
+                        if (restore != null && !bindControllerProcess(manager, null))
                             Log.w(TAG, "Android rejected clearing the process binding")
                     }
                     Log.i(TAG, "Released: default=${defaultNetwork()}, process=${boundNetwork()}")
@@ -127,13 +126,7 @@ internal class ControlNetworkController(
     private fun defaultNetwork(): String = if (Build.VERSION.SDK_INT >= 23)
         manager.activeNetwork.toString() else manager.activeNetworkInfo?.typeName.orEmpty()
 
-    @Suppress("DEPRECATION")
-    private fun boundNetwork(): Network? = if (Build.VERSION.SDK_INT >= 23)
-        manager.boundNetworkForProcess else ConnectivityManager.getProcessDefaultNetwork()
-
-    @Suppress("DEPRECATION")
-    private fun bindProcess(network: Network?): Boolean = if (Build.VERSION.SDK_INT >= 23)
-        manager.bindProcessToNetwork(network) else ConnectivityManager.setProcessDefaultNetwork(network)
+    private fun boundNetwork(): Network? = processNetwork(manager)
 
     companion object {
         const val TAG = "McLightingRoute"

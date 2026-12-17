@@ -1,4 +1,4 @@
-﻿package com.example.mclightingapp.audio
+package com.example.mclightingapp.audio
 
 import android.Manifest
 import android.annotation.SuppressLint
@@ -183,8 +183,9 @@ class AudioMonitorActivity : AppCompatActivity() {
 
     private fun launch(source: Int, signal: Int = 0, result: Int = 0, projection: Intent? = null) {
         val intent = Intent(this, AudioCaptureService::class.java)
-            .putExtra("source", source).putExtra("signal", signal).putExtra("result", result)
-            .putExtra("projection", projection)
+            .putExtra(AudioCaptureRequest.SOURCE, source).putExtra(AudioCaptureRequest.SIGNAL, signal)
+        if (source == AudioCaptureRequest.PLAYBACK &&
+            AudioCaptureRequest.withProjection(intent, result, projection) == null) return
         if (this.intent.hasExtra(CAPTURE_ONLY_EXTRA)) {
             intent.putExtra(CAPTURE_ONLY_EXTRA, this.intent.getBooleanExtra(CAPTURE_ONLY_EXTRA, false))
         }

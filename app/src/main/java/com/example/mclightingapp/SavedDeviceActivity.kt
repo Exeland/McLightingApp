@@ -13,7 +13,6 @@ import com.example.mclightingapp.databinding.ActivitySavedDevicesBinding
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.combine
-import okhttp3.OkHttpClient
 
 class SavedDeviceActivity : AppCompatActivity(), RcAdapter.Listener {
     private lateinit var binding: ActivitySavedDevicesBinding
@@ -90,11 +89,12 @@ class SavedDeviceActivity : AppCompatActivity(), RcAdapter.Listener {
         render()
         refresh = scope.launch {
             val manager = getSystemService(CONNECTIVITY_SERVICE) as ConnectivityManager
-            val local = withContext(Dispatchers.IO) { selectLocalNetwork(manager) } ?: return@launch
-            val factory = local.network.socketFactory
+            val route = withContext(Dispatchers.IO) { controllerRoute(manager) }
+            val local = route.local ?: return@launch
             try {
-                withContext(Dispatchers.IO) { factory.createSocket().close() }
-                val scanner = ScannerDevice(OkHttpClient.Builder().socketFactory(factory).build())
+                route.prepareSystemRouting(manager)
+                withContext(Dispatchers.IO) { route.socketNetwork?.socketFactory?.createSocket()?.close() }
+                val scanner = ScannerDevice(route.client(manager))
                 supervisorScope {
                     val candidates = devices.filter {
                         parseIpv4(it.ip)?.let { ip -> ip in local.hosts && ip != local.ip } == true
@@ -104,6 +104,7 @@ class SavedDeviceActivity : AppCompatActivity(), RcAdapter.Listener {
                             async {
                                 var failure: ProbeFailure? = null
                                 scanner.scan(listOf(ip), { failure = it }) { found ->
+                                    if (!route.isCurrent(manager)) throw SessionException(SessionFailure.ROUTE)
                                     for (record in records) {
                                         status[record] = when {
                                             found != null && (record.deviceId == null || record.sameDevice(found)) -> R.string.available
@@ -159,7 +160,7 @@ class SavedDeviceActivity : AppCompatActivity(), RcAdapter.Listener {
                     0 -> credentials.setEnabled(id, !credentials.enabled(id))
                     1 -> sendAuthAction(item, CHANGE_PASSWORD)
                     2 -> MaterialAlertDialogBuilder(this).setTitle(R.string.remove_password)
-                        .setNegativeButton(android.R.string.cancel, null)
+                        .setNegativeButton(R.string.action_cancel, null)
                         .setPositiveButton(R.string.remove) { _, _ -> credentials.removePassword(id) }.show()
                     3 -> sendAuthAction(item, SIGN_OUT)
                 }
@@ -178,8 +179,8 @@ class SavedDeviceActivity : AppCompatActivity(), RcAdapter.Listener {
             setText(item.userName.orEmpty())
         }
         MaterialAlertDialogBuilder(this).setTitle(R.string.device_name).setView(input)
-            .setNegativeButton(android.R.string.cancel, null)
-            .setPositiveButton(android.R.string.ok) { _, _ ->
+            .setNegativeButton(R.string.action_cancel, null)
+            .setPositiveButton(R.string.action_ok) { _, _ ->
                 val name = input.text.toString().trim().takeIf { it.isNotEmpty() }
                 store.save(store.devices().map { if (it.sameDevice(item)) it.copy(userName = name) else it })
                 showDevices()
@@ -188,7 +189,7 @@ class SavedDeviceActivity : AppCompatActivity(), RcAdapter.Listener {
 
     private fun confirmRemoval(item: DevListItem) {
         MaterialAlertDialogBuilder(this).setTitle(getString(R.string.confirm_remove, item.userName ?: item.name))
-            .setNegativeButton(android.R.string.cancel, null)
+            .setNegativeButton(R.string.action_cancel, null)
             .setPositiveButton(R.string.remove) { _, _ ->
                 store.save(store.devices().filterNot { it.sameDevice(item) }, removed = item)
                 item.deviceId?.let { ControllerCredentials(this).removePassword(it) }

@@ -15,8 +15,6 @@ class ConnectionStateTest {
         assertEquals(100L, health.lastSuccessAt)
         health.web(WebConnectionEvent(WebConnectionOutcome.OK, 200), 300)
         assertEquals(ConnectionState.CONNECTED, health.state)
-        health.expire()
-        assertEquals(ConnectionState.UNKNOWN, health.state)
     }
 
     @Test

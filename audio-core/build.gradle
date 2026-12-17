@@ -1,0 +1,59 @@
+plugins {
+    id 'com.android.library'
+}
+
+android {
+    namespace 'com.example.mclightingapp.audiocore'
+    compileSdk 37
+    defaultConfig { minSdk 23 }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    implementation 'androidx.annotation:annotation:1.3.0'
+    implementation 'com.google.code.gson:gson:2.8.5'
+    implementation 'com.squareup.okhttp3:okhttp:3.10.0'
+    implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0'
+    testImplementation 'io.github.dokar3:quickjs-kt-jvm:1.0.18'
+    testImplementation 'junit:junit:4.13.2'
+}
+
+def firmwareAudio = layout.projectDirectory.dir('src/test/reference-js')
+def canonicalFiles = [
+    'audio_protocol.mjs': '420bcddbc6ca822fe9b8527c3daf47e23812e7eaeefd8986e91ba9c827221430',
+    'audio_analyzer.mjs': '0cffa65efab4996e8f65767a4c094d1075b13bcf5241735ec8b5ea5268b5b848',
+    'audio_modulator.mjs': 'accaaac5e8ed4310466deb79af1dcffb152164f3743a46c03e91d0e7a4e13f76'
+]
+def verifyAudio = tasks.register('verifyCanonicalAudio') {
+    inputs.property('hashes', canonicalFiles)
+    inputs.files(canonicalFiles.keySet().collect { firmwareAudio.file(it) })
+    doLast {
+        canonicalFiles.each { name, expected ->
+            File source = firmwareAudio.file(name).asFile
+            if (!source.isFile() ||
+                java.security.MessageDigest.getInstance('SHA-256').digest(source.bytes)
+                    .encodeHex().toString() != expected.toLowerCase(java.util.Locale.ROOT)) {
+                throw new GradleException("Canonical audio file missing or changed: " + source)
+            }
+        }
+    }
+}
+tasks.named('preBuild') { dependsOn(verifyAudio) }
+
+tasks.withType(Test).configureEach {
+    dependsOn(verifyAudio)
+    inputs.dir(file("src/test/reference-js"))
+    inputs.dir(file("src/test/modulation-v1"))
+    systemProperty 'audio.v1Fixtures', file('src/test/modulation-v1').absolutePath
+    systemProperty 'audio.localBridge', file('src/test/reference-js/local-pcm.mjs').absolutePath
+    systemProperty 'audio.assets', firmwareAudio.asFile.absolutePath
+    systemProperty 'audio.bridge', file('src/test/reference-js/pcm-bridge.mjs').absolutePath
+    systemProperty 'audio.realtimeBridge', file('src/test/reference-js/realtime-pcm.mjs').absolutePath
+    systemProperty 'audio.modulationFixtures', file('src/test/fixtures').absolutePath
+    systemProperty 'audio.referenceScript', file('node-reference.mjs').absolutePath
+}
+
+

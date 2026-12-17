@@ -8,6 +8,12 @@ import java.net.InetSocketAddress
 import java.util.concurrent.CountDownLatch
 
 class ScannerDeviceTest {
+    @Test fun controllerSocketSelectionKeepsWifiOnlyWithoutVpn() {
+        org.junit.Assert.assertEquals("wifi", controllerSocketNetwork("wifi", vpnActive = false))
+        org.junit.Assert.assertNull(controllerSocketNetwork("wifi", vpnActive = true))
+        org.junit.Assert.assertNull(controllerSocketNetwork<String>(null, vpnActive = true))
+    }
+
     @Test fun subnetAndTransport() {
         val ip = parseIpv4("192.168.3.10")!!
         assertEquals("192.168.2.1", formatIpv4(hostRange(ip, 23).first))
@@ -21,6 +27,22 @@ class ScannerDeviceTest {
         assertFalse(isLocalTransport(false, false, true, false))
         assertFalse(isLocalTransport(true, false, false, true))
         assertFalse(isLocalTransport(false, false, false, false))
+    }
+
+    @Test fun vpnAllowsAnExplicitPrivateControllerWithoutExpandingDiscovery() {
+        val own = parseIpv4("192.168.3.10")!!
+        val hosts = hostRange(own, 24)
+        val peer = parseIpv4("192.168.3.20")!!
+        val routed = parseIpv4("172.31.0.10")!!
+        val public = parseIpv4("8.8.8.8")!!
+        assertTrue(controllerAddressAllowed(peer, own, hosts, vpn = false))
+        assertFalse(controllerAddressAllowed(own, own, hosts, vpn = true))
+        assertFalse(controllerAddressAllowed(routed, own, hosts, vpn = false))
+        assertTrue(controllerAddressAllowed(routed, own, hosts, vpn = true))
+        assertTrue(controllerAddressAllowed(routed, null, null, vpn = true))
+        assertFalse(controllerAddressAllowed(public, null, null, vpn = true))
+        assertEquals(listOf("192.168.3.20"),
+            priorityPhases(hosts, own, null, listOf(formatIpv4(routed), formatIpv4(peer)), null).flatten())
     }
 
     @Test fun currentFirmwareAndRepeatedSearchWithDuplicateInputs() = withServer({ path ->
@@ -47,6 +69,14 @@ class ScannerDeviceTest {
         }
     }) { address ->
         ScannerDevice().scan(listOf(address)) { assertEquals("Living room", it?.name) }
+    }
+
+    @Test fun recoverySearchDoesNotProbeLegacyEndpoints() {
+        val requests = java.util.concurrent.CopyOnWriteArrayList<String>()
+        withServer({ path -> requests.add(path); null }) { address ->
+            ScannerDevice().scan(listOf(address), discoveryOnly = true) { assertNull(it) }
+        }
+        assertEquals(listOf("/discovery.json"), requests)
     }
 
     @Test fun rejectsUnrelatedServerAndMalformedFirmwareInfo() {

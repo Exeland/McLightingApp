@@ -1,0 +1,8 @@
+﻿<resources>
+    <string name="audio_password_rejected">The controller rejected the password. Enter it again.</string>
+    <string name="audio_issue_network">Controller unavailable</string>
+    <string name="audio_issue_timeout">Controller response timed out</string>
+    <string name="audio_scan_vpn_unreachable">Controller unavailable. Check the VPN routing and filtering rules for local traffic.</string>
+    <string name="audio_scan_vpn_timeout">The controller did not respond in time. Check the VPN rules for local traffic.</string>
+    <string name="audio_issue_identity">Another controller answered</string>
+</resources>

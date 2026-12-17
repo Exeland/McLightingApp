@@ -9,7 +9,7 @@ android {
     defaultConfig {
         applicationId "com.example.mclightingapp"
 
-        minSdk 21
+        minSdk 23
         targetSdk 32
 
         versionCode 1
@@ -46,13 +46,52 @@ dependencies {
     implementation 'androidx.core:core-ktx:1.7.0'
     implementation 'androidx.appcompat:appcompat:1.5.1'
     implementation 'androidx.webkit:webkit:1.9.0'
+    implementation 'androidx.camera:camera-camera2:1.4.2'
+    implementation 'androidx.camera:camera-lifecycle:1.4.2'
     implementation 'com.google.android.material:material:1.7.0'
     implementation 'com.google.code.gson:gson:2.8.5'
     implementation 'androidx.constraintlayout:constraintlayout:2.1.4'
-    implementation "org.jetbrains.kotlinx:kotlinx-coroutines-core:1.6.4"
-    implementation "org.jetbrains.kotlinx:kotlinx-coroutines-android:1.6.4"
+    implementation "org.jetbrains.kotlin:kotlin-stdlib:2.4.21"
+    implementation "org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0"
+    implementation "org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0"
+    implementation project(':audio-core')
     implementation "com.squareup.okhttp3:okhttp:3.10.0"
     testImplementation 'junit:junit:4.13.2'
     androidTestImplementation 'androidx.test.ext:junit:1.1.4'
     androidTestImplementation 'androidx.test.espresso:espresso-core:3.5.0'
 }
+
+def firmwareAssets = layout.projectDirectory.dir("src/main/assets/firmware")
+def verifyEmbeddedFirmware = tasks.register("verifyEmbeddedFirmware") {
+    inputs.files(firmwareAssets.file("McLighting.bin"), firmwareAssets.file("manifest.json"))
+    doLast {
+        def folder = firmwareAssets.asFile
+        def image = new File(folder, "McLighting.bin")
+        def manifest = new File(folder, "manifest.json")
+        if (!image.exists() && !manifest.exists()) return
+        if (!image.isFile() || !manifest.isFile() || image.length() < 288 || image.length() > 0xF0000 ||
+                manifest.length() > 4096) {
+            throw new GradleException("Incomplete or oversized embedded firmware package")
+        }
+        def data = new groovy.json.JsonSlurper().parse(manifest)
+        byte[] bytes = image.bytes
+        def hash = java.security.MessageDigest.getInstance("SHA-256").digest(bytes).encodeHex().toString()
+        def buildId = Arrays.copyOfRange(bytes, bytes.length - 32, bytes.length).encodeHex().toString()
+        if (data.manifest_version != 1 || data.type != "McLighting" ||
+                data.hardware_id != "mclighting-esp8266-ota-f0000" || data.api_version != 1 ||
+                !(data.version ==~ /[0-9]+\.[0-9]+\.[0-9]+/) || data.version.length() > 31 ||
+                data.file != image.name || data.size != bytes.length || data.sha256 != hash || data.build_id != buildId) {
+            throw new GradleException("Embedded firmware manifest does not match the OTA image")
+        }
+        def descriptor = java.nio.ByteBuffer.wrap(bytes).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+        int start = 16
+        if (descriptor.getInt(start) != (int) 0xABCD5432L) start += 8 + descriptor.getInt(12)
+        if ((bytes[0] & 255) != 0xE9 || start < 16 || start > bytes.length - 256 ||
+                descriptor.getInt(start) != (int) 0xABCD5432L ||
+                new String(bytes, start + 16, 32, "US-ASCII").split("\\x00", 2)[0] != data.version ||
+                new String(bytes, start + 48, 32, "US-ASCII").split("\\x00", 2)[0] != data.type) {
+            throw new GradleException("Embedded OTA application descriptor does not match the manifest")
+        }
+    }
+}
+tasks.named("preBuild").configure { dependsOn(verifyEmbeddedFirmware) }

@@ -132,6 +132,80 @@ class ControllerSessionTest {
         expectFailure(SessionFailure.NETWORK) { requireNotNull(client).login("some password") }
     }
 
+    @Test fun firmwareRejectsUnverifiedTargetsAndConfirmsOnlyTheNewRunningVersion() = withController { sim ->
+        val hardware = "mclighting-esp8266-ota-f0000"
+        val image = byteArrayOf(3, 5, 7)
+        val bundled = EmbeddedFirmware(hardware, "0.10.0", "b".repeat(64), 1, image.size, "a".repeat(64))
+        val session = sim.client()
+        suspend fun upload() = session.uploadFirmware(bundled, image, { true }) {}
+        assertEquals(ControllerSession.OtaReply.BLOCKED, upload())
+        sim.active = true
+        sim.hardware = "other"
+        assertEquals(ControllerSession.OtaReply.BLOCKED, upload())
+        sim.hardware = hardware
+        sim.version = "1.0.0"
+        assertEquals(ControllerSession.OtaReply.BLOCKED, upload())
+        sim.version = "0.9.0"
+        assertEquals(ControllerSession.OtaReply.BLOCKED, sim.client(id = "mclighting-010203040506")
+            .uploadFirmware(bundled, image, { true }) {})
+        assertTrue(sim.commands.isEmpty())
+        sim.otaStatus = 500
+        assertEquals(ControllerSession.OtaReply.UNCONFIRMED, upload())
+        sim.otaStatus = 200
+        assertEquals(ControllerSession.OtaReply.REBOOTING, upload())
+        assertArrayEquals(image, sim.lastImage)
+        assertFalse(bundled.confirmed(session.discoveryFirmware()))
+
+        var attempts = 0
+        assertTrue(awaitFirmwareBoot(bundled, read = { session.discoveryFirmware() }, pause = {
+            when (++attempts) {
+                1 -> sim.redirectDiscovery = true
+                2 -> {
+                    sim.redirectDiscovery = false
+                    sim.id = "mclighting-010203040506"
+                    sim.version = bundled.version
+                }
+                3 -> {
+                    sim.id = "mclighting-aabbccddeeff"
+                    sim.build = "c".repeat(64)
+                }
+                4 -> sim.build = bundled.build
+            }
+        }, timeout = 3000))
+        assertEquals(4, attempts)
+        assertEquals(listOf("ota", "ota"), sim.commands)
+    }
+
+    @Test fun legacyMigrationRequiresMatchingDiscoveryAndFreshExplicitConsent() = withController { sim ->
+        val bundled = EmbeddedFirmware("mclighting-esp8266-ota-f0000", "0.2.1", "b".repeat(64), 1, 3, "a".repeat(64))
+        val session = sim.client()
+        sim.active = true
+        val withoutSdk = requireNotNull(session.firmwareInfo())
+        assertEquals(FirmwareStatus.LEGACY_CONFIRM, bundled.status(withoutSdk))
+        sim.sdk = "v3.4-dirty"
+        val inspected = requireNotNull(session.firmwareInfo())
+        assertEquals(FirmwareStatus.LEGACY_CONFIRM, bundled.status(inspected))
+        suspend fun upload(consent: InstalledFirmware? = null) =
+            session.uploadFirmware(bundled, byteArrayOf(3, 5, 7), { true }, consent) {}
+        assertEquals(ControllerSession.OtaReply.BLOCKED, upload())
+        sim.discoveryVersion = "0.1.9"
+        assertEquals(ControllerSession.OtaReply.BLOCKED, upload(inspected))
+        sim.discoveryVersion = null
+        sim.sdk = "v5.5"
+        assertEquals(ControllerSession.OtaReply.BLOCKED, upload(inspected))
+        sim.sdk = "v3.4-dirty"
+        sim.hardware = "other"
+        assertEquals(ControllerSession.OtaReply.BLOCKED, upload(inspected))
+        sim.hardware = ""
+        sim.revision = "changed"
+        assertEquals(ControllerSession.OtaReply.BLOCKED, upload(inspected))
+        assertTrue(sim.commands.isEmpty())
+        sim.revision = ""
+        sim.otaStatus = 200
+        assertEquals(ControllerSession.OtaReply.REBOOTING, upload(inspected))
+        assertEquals(listOf("ota"), sim.commands)
+    }
+
     private suspend fun expectFailure(failure: SessionFailure, operation: suspend () -> Unit) {
         try {
             operation()
@@ -158,6 +232,19 @@ class ControllerSessionTest {
         @Volatile var redirectPost = false
         @Volatile var busy = false
         @Volatile var redirectTargetHits = 0
+        @Volatile var version = "0.2.0"
+        @Volatile var hardware = ""
+        @Volatile var build = ""
+        @Volatile var otaStatus = 500
+        @Volatile var lastImage: ByteArray? = null
+        @Volatile var discoveryVersion: String? = null
+        @Volatile var sdk = ""
+        @Volatile var revision = ""
+        private fun firmwareFields(reportedVersion: String = version) = """"firmware":"McLightingIDF","version":"$reportedVersion","api_version":1""" +
+            (if (hardware.isNotEmpty()) ""","hardware_id":"$hardware"""" else "") +
+            (if (build.isNotEmpty()) ""","build_id":"$build"""" else "") +
+            (if (sdk.isNotEmpty()) ""","sdk_version":"$sdk"""" else "") +
+            (if (revision.isNotEmpty()) ""","git_revision":"$revision"""" else "")
         val commands = CopyOnWriteArrayList<String>()
 
         init {
@@ -166,10 +253,10 @@ class ControllerSessionTest {
                     when (exchange.requestURI.path) {
                         "/discovery.json" -> if (redirectDiscovery) redirect(exchange) else if (discoveryOpensOnlyBeforeLogin && active)
                             reply(exchange, 503) else
-                            reply(exchange, 200, """{"type":"McLighting","name":"esp_test","id":"$id","firmware":"McLightingIDF","version":"0.2.0","api_version":1}""")
+                            reply(exchange, 200, """{"type":"McLighting","name":"esp_test","id":"$id",${firmwareFields(discoveryVersion ?: version)}}""")
                         "/info.json" -> if (active) {
                             webStatusVersion?.let { exchange.responseHeaders.set("McLighting-Web-Status", it) }
-                            reply(exchange, 200, """{"firmware":"McLightingIDF"}""")
+                            reply(exchange, 200, """{${firmwareFields()}}""")
                         } else reply(exchange, 404)
                         "/run" -> handleCommand(exchange)
                         "/redirect-target" -> {
@@ -193,6 +280,12 @@ class ControllerSessionTest {
                 command == "pswd $password" -> {
                     active = createSession
                     reply(exchange, 200, commandReply)
+                }
+                command == "ota" && active -> {
+                    lastImage = exchange.requestBody.readBytes()
+                    assertEquals("application/octet-stream", exchange.requestHeaders.getFirst("Content-Type"))
+                    assertEquals(lastImage!!.size.toString(), exchange.requestHeaders.getFirst("Content-Length"))
+                    reply(exchange, otaStatus, "File uploaded successfully - reboot in 5s!")
                 }
                 command == "logout" && active -> {
                     active = false

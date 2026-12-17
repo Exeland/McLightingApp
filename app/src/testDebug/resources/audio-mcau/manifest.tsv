@@ -1,0 +1,13 @@
+name	revision	state	session	source	dropped	delivered	detail	captureLoss	accepted	gaps	frames
+initial	1	STOPPED	-	none	0	0	-	none	true	0	-
+starting	2	STARTING	000102030405060708090a0b0c0d0e0f	0	0	0	-	none	true	0	-
+ordinary	3	RUNNING	000102030405060708090a0b0c0d0e0f	0	0	1	-	none	true	0	0:0:0
+batch	4	RUNNING	000102030405060708090a0b0c0d0e0f	0	0	5	-	none	true	0	1:960:0,2:1920:0,3:2880:0,4:3840:0
+gap	5	RUNNING	000102030405060708090a0b0c0d0e0f	0	1	6	-	none	true	1	6:5760:0
+discontinuity	6	RUNNING	000102030405060708090a0b0c0d0e0f	0	1	7	-	none	true	1	7:6720:1
+empty-running	7	RUNNING	000102030405060708090a0b0c0d0e0f	0	1	7	-	none	true	1	-
+stopping	9	STOPPING	000102030405060708090a0b0c0d0e0f	0	1	7	-	none	true	1	-
+stopped	10	STOPPED	000102030405060708090a0b0c0d0e0f	0	1	7	-	none	true	1	-
+new-session	11	RUNNING	101112131415161718191a1b1c1d1e1f	1	2	1	-	unknown	true	2	2:1920:0
+stale-response	8	RUNNING	000102030405060708090a0b0c0d0e0f	0	1	8	-	none	false	2	8:7680:0
+error	12	ERROR	101112131415161718191a1b1c1d1e1f	1	2	1	AudioRecord stall	unknown	true	2	-

@@ -1,0 +1,6 @@
+<resources>
+    <string name="audio_notification_channel">Audio capture</string>
+    <string name="audio_notification_monitor">McLighting Audio Monitor</string>
+    <string name="audio_notification_music">McLighting Music Lighting</string>
+    <string name="audio_notification_stop">Stop</string>
+</resources>

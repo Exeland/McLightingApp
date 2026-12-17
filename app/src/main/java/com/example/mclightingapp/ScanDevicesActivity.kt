@@ -10,7 +10,6 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import androidx.recyclerview.widget.LinearLayoutManager
 import com.example.mclightingapp.databinding.ActivityScanDevicesBinding
 import kotlinx.coroutines.*
-import okhttp3.OkHttpClient
 
 class ScanDevicesActivity : AppCompatActivity(), RcAdapter.Listener {
     private lateinit var binding: ActivityScanDevicesBinding
@@ -66,12 +65,13 @@ class ScanDevicesActivity : AppCompatActivity(), RcAdapter.Listener {
             alternatives = mutableListOf()
             val devices = mutableListOf<DevListItem>()
             var unregister: (() -> Unit)? = null
+            var vpn = false
             try {
                 val manager = getSystemService(CONNECTIVITY_SERVICE) as ConnectivityManager
-                val local = withContext(Dispatchers.IO) { selectLocalNetwork(manager) }
-                val vpn = android.os.Build.VERSION.SDK_INT >= 23 &&
-                    manager.getNetworkCapabilities(manager.activeNetwork)
-                        ?.hasTransport(android.net.NetworkCapabilities.TRANSPORT_VPN) == true
+                val route = withContext(Dispatchers.IO) { controllerRoute(manager) }
+                val local = route.local
+                vpn = route.vpn != null
+                route.prepareSystemRouting(manager)
                 android.util.Log.i("McLightingScan", "Selected=${local?.network}, " +
                     "capabilities=${local?.let { manager.getNetworkCapabilities(it.network) }}, " +
                     "link=${local?.let { manager.getLinkProperties(it.network) }}, VPN=$vpn")
@@ -93,19 +93,17 @@ class ScanDevicesActivity : AppCompatActivity(), RcAdapter.Listener {
                     local.hosts, local.ip, store.last()?.ip, saved.map { it.ip }, local.gateway
                 ) else emptyList()
                 val preferred = priority.flatten()
-                val range = if (emulatorHost) listOf(input) else addresses(input, local)
+                val range = if (emulatorHost) listOf(input) else addresses(input, route)
                 val remaining = range.filterNot { it in preferred }.take(MAX_ADDRESSES - preferred.size)
                 val targets = preferred + remaining
-                if (local != null && !emulatorHost) {
+                if (!emulatorHost) {
                     val currentJob = coroutineContext.job
-                    val request = android.net.NetworkRequest.Builder()
-                        .addTransportType(android.net.NetworkCapabilities.TRANSPORT_WIFI)
-                        .addTransportType(android.net.NetworkCapabilities.TRANSPORT_ETHERNET).build()
+                    val request = controllerNetworkRequest()
                     val handler = android.os.Handler(mainLooper)
                     val callback = object : ConnectivityManager.NetworkCallback() {
                         private fun recheck() {
                             handler.post {
-                                if (currentJob.isActive && selectLocalNetwork(manager) != local) {
+                                if (currentJob.isActive && !route.isCurrent(manager)) {
                                     networkChanged = true
                                     currentJob.cancel()
                                 }
@@ -118,7 +116,7 @@ class ScanDevicesActivity : AppCompatActivity(), RcAdapter.Listener {
                     }
                     manager.registerNetworkCallback(request, callback)
                     unregister = { manager.unregisterNetworkCallback(callback) }
-                    if (selectLocalNetwork(manager) != local) {
+                    if (!route.isCurrent(manager)) {
                         networkChanged = true
                         throw CancellationException()
                     }
@@ -126,13 +124,11 @@ class ScanDevicesActivity : AppCompatActivity(), RcAdapter.Listener {
                 binding.scanHint.isVisible = auto && local != null &&
                     local.hosts.last - local.hosts.first > targets.size
                 binding.scanHint.setText(R.string.scan_partial)
-                val factory = if (!emulatorHost) local?.network?.socketFactory else null
+                val factory = if (!emulatorHost) route.socketNetwork?.socketFactory else null
                 if (factory != null) {
                     withContext(Dispatchers.IO) { factory.createSocket().close() }
                 }
-                val client = OkHttpClient.Builder().apply {
-                    if (factory != null) socketFactory(factory)
-                }.build()
+                val client = route.client(manager)
                 val started = SystemClock.elapsedRealtime()
                 binding.scanProgress.max = targets.size
                 fun render(state: Int) {
@@ -151,7 +147,10 @@ class ScanDevicesActivity : AppCompatActivity(), RcAdapter.Listener {
                 suspend fun phase(state: Int, addresses: List<String>) {
                     if (addresses.isEmpty()) return
                     render(state)
-                    scanner.scan(addresses, onFailure = { failure ->
+                    val routedManualAddress = vpn && !auto && parseIpv4(input)?.let {
+                        local?.hosts?.contains(it) != true
+                    } == true
+                    scanner.scan(addresses, discoveryOnly = routedManualAddress, onFailure = { failure ->
                         failures[failure] = (failures[failure] ?: 0) + 1
                     }) { device ->
                         checked++
@@ -174,6 +173,10 @@ class ScanDevicesActivity : AppCompatActivity(), RcAdapter.Listener {
                 val stages = listOf(R.string.scan_last, R.string.scan_saved, R.string.scan_gateway)
                 for ((index, addresses) in priority.withIndex()) phase(stages[index], addresses)
                 phase(R.string.scan_subnet, remaining)
+                if (!route.isCurrent(manager)) {
+                    networkChanged = true
+                    throw CancellationException()
+                }
                 val unique = alternatives.filter { result ->
                     alternatives.count { it.sameDevice(result) } == 1
                 }
@@ -182,7 +185,10 @@ class ScanDevicesActivity : AppCompatActivity(), RcAdapter.Listener {
                 android.util.Log.i("McLightingScan", "Finished in ${SystemClock.elapsedRealtime() - started} ms: $failures")
                 render(when {
                     devices.isNotEmpty() -> R.string.scan_done
-                    vpn && failures.containsKey(ProbeFailure.NETWORK) -> R.string.issue_vpn
+                    !auto && failures.containsKey(ProbeFailure.AUTHORIZATION) -> R.string.awaiting_auth
+                    !auto && failures.containsKey(ProbeFailure.TIMEOUT) -> if (vpn) R.string.scan_vpn_timeout else R.string.issue_timeout
+                    vpn && (failures.containsKey(ProbeFailure.NETWORK) || failures.containsKey(ProbeFailure.TIMEOUT)) ->
+                        R.string.scan_vpn_unreachable
                     failures[ProbeFailure.NETWORK] == targets.size -> R.string.issue_network
                     else -> R.string.scan_empty
                 })
@@ -193,9 +199,7 @@ class ScanDevicesActivity : AppCompatActivity(), RcAdapter.Listener {
                 binding.scanStatus.text = e.message ?: getString(R.string.scan_invalid_range)
             } catch (e: java.io.IOException) {
                 android.util.Log.w("McLightingScan", "Unable to bind to the selected network", e)
-                binding.scanStatus.setText(if ("EPERM" in e.message.orEmpty() ||
-                    (e is ScannerDevice.ProbeException && e.failure == ProbeFailure.BINDING))
-                    R.string.issue_vpn else R.string.issue_route)
+                binding.scanStatus.setText(if (vpn) R.string.scan_vpn_unreachable else R.string.issue_route)
             } catch (_: SecurityException) {
                 binding.scanStatus.setText(R.string.issue_route)
             } finally {
@@ -205,8 +209,14 @@ class ScanDevicesActivity : AppCompatActivity(), RcAdapter.Listener {
         }
     }
 
-    private fun addresses(input: String, local: LocalNetwork?): List<String> {
-        require(local != null) { getString(R.string.issue_route_hint) }
+    private fun addresses(input: String, route: ControllerRoute): List<String> {
+        val local = route.local
+        val address = parseIpv4(input)
+        if (route.vpn != null && address != null && route.allowsAddress(address))
+            return listOf(formatIpv4(address))
+        require(local != null) {
+            getString(if (route.vpn != null && input.isEmpty()) R.string.scan_vpn_manual else R.string.issue_route_hint)
+        }
         val hosts = local.hosts
         val range = if (input.isEmpty()) hosts else {
             val parts = input.split('-', limit = 2)

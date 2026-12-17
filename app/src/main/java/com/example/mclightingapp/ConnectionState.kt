@@ -2,7 +2,7 @@ package com.example.mclightingapp
 
 internal enum class ConnectionState {
     DISCONNECTED, CONNECTING, CONNECTED, WIFI_UNAVAILABLE, NETWORK_BLOCKED,
-    DEVICE_UNREACHABLE, AUTH_REQUIRED, AUTH_FAILED, DEGRADED, DEVICE_ERROR, UNKNOWN
+    DEVICE_UNREACHABLE, AUTH_REQUIRED, AUTH_FAILED, DEGRADED, DEVICE_ERROR
 }
 
 internal enum class WebConnectionOutcome {
@@ -68,7 +68,4 @@ internal class ConnectionHealth {
         return true
     }
 
-    fun expire() {
-        if (!androidFailure && state == ConnectionState.CONNECTED) state = ConnectionState.UNKNOWN
-    }
 }

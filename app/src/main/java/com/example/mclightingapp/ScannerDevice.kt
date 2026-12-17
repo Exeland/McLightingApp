@@ -37,6 +37,7 @@ internal class ScannerDevice(
     suspend fun scan(
         addresses: List<String>,
         onFailure: (ProbeFailure) -> Unit = {},
+        discoveryOnly: Boolean = false,
         onChecked: (DevListItem?) -> Unit
     ) = coroutineScope {
         val permits = Semaphore(8)
@@ -44,7 +45,7 @@ internal class ScannerDevice(
             launch {
                 permits.withPermit {
                     val device = try {
-                        probe(address).also { if (it == null) onFailure(ProbeFailure.INCOMPATIBLE) }
+                        probe(address, discoveryOnly).also { if (it == null) onFailure(ProbeFailure.INCOMPATIBLE) }
                     } catch (e: ProbeException) {
                         if (e.failure == ProbeFailure.BINDING) throw e
                         onFailure(e.failure)
@@ -57,10 +58,10 @@ internal class ScannerDevice(
         }
     }
 
-    private suspend fun probe(address: String): DevListItem? {
+    private suspend fun probe(address: String, discoveryOnly: Boolean): DevListItem? {
         val discovery = request(address, "/discovery.json", 2048)
         if (discovery.code == 200) return parseDiscovery(discovery.body, address)
-        if (discovery.code != 404) return null
+        if (discoveryOnly || discovery.code != 404) return null
         val type = get(address, "/run?cmd=getdevtype")
         val name = when (type) {
             "McLighting" -> get(address, "/run?cmd=getname")?.takeIf {
@@ -105,6 +106,7 @@ internal class ScannerDevice(
                         if (continuation.isActive) {
                             log("$address$path: ${e.javaClass.simpleName}", e)
                             val failure = when (e) {
+                                is SessionException -> ProbeFailure.BINDING
                                 is java.net.SocketTimeoutException -> ProbeFailure.TIMEOUT
                                 is java.net.SocketException -> if ("Binding socket to network" in e.message.orEmpty())
                                     ProbeFailure.BINDING else ProbeFailure.NETWORK

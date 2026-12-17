@@ -1,0 +1,8 @@
+﻿<resources>
+    <string name="audio_password_rejected">Контроллер отклонил пароль. Введите его снова.</string>
+    <string name="audio_issue_network">Контроллер недоступен</string>
+    <string name="audio_issue_timeout">Истекло время ожидания ответа контроллера</string>
+    <string name="audio_scan_vpn_unreachable">Контроллер недоступен. Проверьте правила VPN для локального трафика.</string>
+    <string name="audio_scan_vpn_timeout">Контроллер не ответил вовремя. Проверьте правила VPN для локального трафика.</string>
+    <string name="audio_issue_identity">Ответил другой контроллер</string>
+</resources>
