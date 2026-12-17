@@ -12,6 +12,7 @@ import kotlin.coroutines.resume
 internal enum class SessionFailure(val explanation: String) {
     NETWORK("Controller unavailable on the selected network."),
     IDENTITY("The controller identity does not match the saved device."),
+    TIMEOUT("The controller did not respond before the deadline."),
     REDIRECT("The controller redirected the request. Recheck its address."),
     PASSWORD("The controller rejected the password."),
     BUSY("The controller is busy or another client owns the session."),
@@ -96,21 +97,30 @@ internal class ControllerSession(
 
     private suspend fun request(path: String, command: String? = null): Reply {
         if (!networkStillSelected()) throw SessionException(SessionFailure.ROUTE)
-        val reply = withTimeoutOrNull<Reply>(3000) {
+        val url = origin.newBuilder().addPathSegment(path).apply {
+            if (command != null) addQueryParameter("cmd", command)
+        }.build()
+        val request = Request.Builder().url(url).header("Connection", "close").apply {
+            if (command != null) post(RequestBody.create(null, ByteArray(0)))
+        }.build()
+        val reply = exchange(http, request, 3000)
+        if (!networkStillSelected()) throw SessionException(SessionFailure.ROUTE)
+        log("$path: HTTP ${reply.code}")
+        onHttpCode(reply.code)
+        if (reply.code in 300..399) throw SessionException(SessionFailure.REDIRECT)
+        if (reply.code == 503) throw SessionException(SessionFailure.BUSY)
+        return reply
+    }
+
+    private suspend fun exchange(client: OkHttpClient, request: Request, timeout: Long): Reply =
+        withTimeoutOrNull<Reply>(timeout) {
             suspendCancellableCoroutine { continuation ->
-                val url = origin.newBuilder().addPathSegment(path).apply {
-                    if (command != null) addQueryParameter("cmd", command)
-                }.build()
-                val request = Request.Builder().url(url).header("Connection", "close").apply {
-                    if (command != null) post(RequestBody.create(null, ByteArray(0)))
-                }.build()
-                val call = http.newCall(request)
+                val call = client.newCall(request)
                 continuation.invokeOnCancellation { call.cancel() }
                 call.enqueue(object : Callback {
                     override fun onFailure(call: Call, e: IOException) {
-                        val failure = if ("Binding socket to network" in e.message.orEmpty())
-                            SessionFailure.ROUTE else SessionFailure.NETWORK
-                        log("$path: transport failure ${e.javaClass.simpleName}")
+                        val failure = transportFailure(e)
+                        log("Controller transport failure ${e.javaClass.simpleName}")
                         continuation.resumeWith(Result.failure(SessionException(failure)))
                     }
 
@@ -122,20 +132,20 @@ internal class ControllerSession(
                                     !source.request(2049L)) source.readUtf8() else ""
                                 Reply(it.code(), body, it.header("McLighting-Web-Status"))
                             }
-                        } catch (_: IOException) {
-                            continuation.resumeWith(Result.failure(SessionException(SessionFailure.NETWORK)))
+                        } catch (e: IOException) {
+                            continuation.resumeWith(Result.failure(SessionException(transportFailure(e))))
                             return
                         }
                         continuation.resume(result)
                     }
                 })
             }
-        } ?: throw SessionException(SessionFailure.NETWORK)
-        if (!networkStillSelected()) throw SessionException(SessionFailure.ROUTE)
-        log("$path: HTTP ${reply.code}")
-        onHttpCode(reply.code)
-        if (reply.code in 300..399) throw SessionException(SessionFailure.REDIRECT)
-        if (reply.code == 503) throw SessionException(SessionFailure.BUSY)
-        return reply
+        } ?: throw SessionException(SessionFailure.TIMEOUT)
+
+    private fun transportFailure(error: IOException): SessionFailure = when {
+        !networkStillSelected() || "Binding socket to network" in error.message.orEmpty() -> SessionFailure.ROUTE
+        error is SessionException -> error.failure
+        error is java.net.SocketTimeoutException -> SessionFailure.TIMEOUT
+        else -> SessionFailure.NETWORK
     }
 }

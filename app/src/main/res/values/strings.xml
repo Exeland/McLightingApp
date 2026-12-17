@@ -81,6 +81,9 @@
     <string name="issue_network_hint">Check that the controller is on the current local network, then reconnect.</string>
     <string name="issue_route">Local connection unavailable</string>
     <string name="issue_route_hint">Connect to a local network that can reach the controller.</string>
+    <string name="issue_timeout">Controller response timed out</string>
+    <string name="scan_vpn_unreachable">Controller unavailable. Check the VPN routing and filtering rules for local traffic.</string>
+    <string name="scan_vpn_timeout">The controller did not respond in time. Check the VPN rules for local traffic.</string>
     <string name="issue_vpn">VPN may be blocking local access</string>
     <string name="issue_vpn_hint">Check local network access in your VPN settings, then reconnect.</string>
     <string name="issue_changed">Local network changed</string>

@@ -1,0 +1,3 @@
+canonical-audio-003c/*.mjs -text
+src/debug/assets/quickjs/v1/*.mjs -text
+src/testDebug/modulation-v1/**/*.mjs -text

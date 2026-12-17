@@ -81,6 +81,9 @@
     <string name="issue_network_hint">Проверьте, что контроллер находится в текущей локальной сети, затем переподключитесь.</string>
     <string name="issue_route">Локальное подключение недоступно</string>
     <string name="issue_route_hint">Подключитесь к локальной сети, в которой доступен контроллер.</string>
+    <string name="issue_timeout">Истекло время ожидания ответа контроллера</string>
+    <string name="scan_vpn_unreachable">Контроллер недоступен. Проверьте правила VPN для локального трафика.</string>
+    <string name="scan_vpn_timeout">Контроллер не ответил вовремя. Проверьте правила VPN для локального трафика.</string>
     <string name="issue_vpn">VPN может блокировать локальный доступ</string>
     <string name="issue_vpn_hint">Проверьте доступ к локальной сети в настройках VPN, затем переподключитесь.</string>
     <string name="issue_changed">Локальная сеть изменилась</string>

@@ -19,6 +19,9 @@ android {
     }
 
     buildTypes {
+        debug {
+            manifestPlaceholders.debugAudioApplication = "android.app.Application"
+        }
         release {
             minifyEnabled false
             proguardFiles getDefaultProguardFile(

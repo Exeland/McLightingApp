@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.net.ConnectivityManager
+import android.net.Network
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -475,9 +476,13 @@ class ControlActivity : AppCompatActivity() {
         binding.connectionPanel.isVisible = true
     }
 
+    private fun activeVpn(): Network? = activeControllerVpn(manager)
+
     private fun showFailure(failure: SessionFailure) {
         val (title, hint) = when (failure) {
             SessionFailure.NETWORK -> R.string.issue_network to R.string.issue_network_hint
+            SessionFailure.TIMEOUT -> R.string.issue_timeout to
+                if (activeVpn() != null) R.string.issue_vpn_hint else R.string.issue_network_hint
             SessionFailure.ROUTE -> {
                 val vpn = Build.VERSION.SDK_INT >= 23 &&
                     manager.getNetworkCapabilities(manager.activeNetwork)
@@ -494,7 +499,7 @@ class ControlActivity : AppCompatActivity() {
         val state = when (failure) {
             SessionFailure.ROUTE -> if (diagnosticNetwork == null && title != R.string.issue_vpn)
                 ConnectionState.WIFI_UNAVAILABLE else ConnectionState.NETWORK_BLOCKED
-            SessionFailure.NETWORK -> ConnectionState.DEVICE_UNREACHABLE
+            SessionFailure.NETWORK, SessionFailure.TIMEOUT -> ConnectionState.DEVICE_UNREACHABLE
             SessionFailure.PASSWORD -> ConnectionState.AUTH_FAILED
             SessionFailure.REDIRECT, SessionFailure.IDENTITY, SessionFailure.BUSY, SessionFailure.PROTOCOL ->
                 ConnectionState.DEVICE_ERROR

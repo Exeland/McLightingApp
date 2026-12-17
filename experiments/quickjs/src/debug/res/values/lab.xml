@@ -1,0 +1,7 @@
+<resources>
+    <string name="lab_name">McLighting Lab</string>
+    <string name="lab_capture_diagnostics">Audio capture diagnostics</string>
+    <string name="lab_audio_analyzer">Audio Analyzer / QuickJS</string>
+    <string name="lab_realtime">Realtime Control Test</string>
+    <string name="lab_modulation">Music reactive lighting</string>
+</resources>

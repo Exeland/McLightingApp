@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Тест аудиопотока</title>
+<style>
+﻿body { font: 16px system-ui, sans-serif; margin: 1rem; }
+main { max-width: 800px; margin: auto; }
+form { display: grid; gap: .75rem; }
+label { display: grid; gap: .25rem; }
+input, select, button { font: inherit; }
+canvas { display: block; width: 100%; background: #edf2f6; }
+pre { white-space: pre-wrap; }
+#error { color: #a01818; }
+</style>
+<main>
+<h1>Тест аудиопотока</h1>
+<form>
+<label>Транспорт
+<select id="transport">
+<option value="android" selected>Android appassets</option></select></label>
+<label>Адрес WebSocket <input id="address" placeholder="Локальный имитатор"></label>
+<label>Частоты и амплитуды имитатора <input id="tones" value="1000:0.5" placeholder="100:0.2,1000:0.5"></label>
+<label>Сценарий имитатора
+<select id="fault">
+<option value="">Обычный поток</option><option value="gap">Пропуск</option>
+<option value="disconnect">Разрыв</option><option value="session">Смена сеанса</option>
+<option value="size">Неверный размер</option><option value="version">Неверная версия</option>
+<option value="duplicate">Повтор</option><option value="reorder">Нарушение порядка</option>
+</select></label>
+<div><button>Подключить</button> <button type="button" id="stop">Отключить</button></div>
+</form>
+<section aria-label="AudioWorklet experiment">
+<select id="experiment-mode" aria-label="Experiment mode">
+<option value="A">A - Worklet clock</option>
+<option value="B">B - PCM arrival</option>
+<option value="C">C/D - PCM Worklet</option>
+<option value="E">E - WebMessagePort PCM</option>
+</select>
+<button id="experiment-start" type="button">Start experiment</button>
+<button id="experiment-stop" type="button">Stop experiment</button>
+<pre id="experiment-state"></pre>
+</section>
+<p id="error" role="alert"></p>
+<pre id="stats"></pre>
+<h2>Осциллограмма</h2><canvas id="wave" width="800" height="160" aria-label="Осциллограмма"></canvas>
+<h2>Спектр FFT · 0–24 кГц · −100…0 dBFS</h2><canvas id="spectrum" width="800" height="160" aria-label="Спектр FFT"></canvas>
+</main>
+<script src="audio-dsp.js"></script>
+<script src="audio-experiment.js"></script>
+<script src="monitor.js"></script>
+</html>
+

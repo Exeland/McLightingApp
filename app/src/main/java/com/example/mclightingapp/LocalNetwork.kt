@@ -3,6 +3,10 @@ package com.example.mclightingapp
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
+import android.net.LinkProperties
+import android.net.NetworkRequest
+import android.os.Build
+import okhttp3.OkHttpClient
 import java.net.Inet4Address
 
 internal data class LocalNetwork(val network: Network, val ip: Long, val prefix: Int, val label: String, val gateway: Long?) {
@@ -34,6 +38,74 @@ internal fun selectLocalNetwork(manager: ConnectivityManager): LocalNetwork? =
         }?.gateway?.hostAddress?.let(::parseIpv4)
         LocalNetwork(network, ip, link.prefixLength, if (wifi) "Wi-Fi" else "Ethernet", gateway)
     }.sortedBy { it.label != "Wi-Fi" }.firstOrNull()
+
+internal fun activeControllerVpn(manager: ConnectivityManager): Network? {
+    val active = if (Build.VERSION.SDK_INT >= 23) manager.activeNetwork else null
+    // The currently bound physical network can hide the system default from callers.
+    return sequenceOf(active).filterNotNull().plus(manager.allNetworks.asSequence()).firstOrNull {
+        manager.getNetworkCapabilities(it)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true
+    }
+}
+
+internal fun <T> controllerSocketNetwork(physical: T?, vpnActive: Boolean): T? =
+    if (vpnActive) null else physical
+
+internal fun controllerAddressAllowed(ip: Long, localIp: Long?, localHosts: LongRange?, vpn: Boolean): Boolean {
+    if (ip == localIp) return false
+    if (localHosts?.contains(ip) == true) return true
+    // Only explicit addresses may use this path. Discovery ranges always come from LocalNetwork.
+    return vpn && (ip ushr 24 == 10L || ip ushr 20 == 0xAC1L ||
+        ip ushr 16 == 0xC0A8L || ip ushr 16 == 0xA9FEL)
+}
+
+internal data class ControllerRoute(val local: LocalNetwork?, val vpn: Network?, val vpnLink: LinkProperties?) {
+    val available: Boolean get() = local != null || vpn != null
+    val socketNetwork: Network? get() = controllerSocketNetwork(local?.network, vpn != null)
+
+    fun allowsAddress(ip: Long) = controllerAddressAllowed(ip, local?.ip, local?.hosts, vpn != null)
+
+    fun client(manager: ConnectivityManager, requireBinding: Boolean = false): OkHttpClient =
+        OkHttpClient.Builder().apply {
+            retryOnConnectionFailure(false)
+            socketNetwork?.let { socketFactory(it.socketFactory) }
+            addInterceptor { chain ->
+                if (!isCurrent(manager, requireBinding)) throw SessionException(SessionFailure.ROUTE)
+                chain.proceed(chain.request())
+            }
+        }.build()
+
+    fun isCurrent(manager: ConnectivityManager, requireBinding: Boolean = false): Boolean =
+        this == controllerRoute(manager) &&
+            (!(requireBinding || vpn != null) || processNetwork(manager) == socketNetwork)
+}
+
+internal fun controllerRoute(manager: ConnectivityManager): ControllerRoute {
+    val local = selectLocalNetwork(manager)
+    val vpn = activeControllerVpn(manager)
+    return ControllerRoute(local, vpn, vpn?.let(manager::getLinkProperties))
+}
+
+internal fun controllerNetworkRequest(): NetworkRequest = NetworkRequest.Builder()
+    .removeCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
+    .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
+    .addTransportType(NetworkCapabilities.TRANSPORT_ETHERNET)
+    .addTransportType(NetworkCapabilities.TRANSPORT_VPN)
+    .build()
+
+@Suppress("DEPRECATION")
+internal fun processNetwork(manager: ConnectivityManager): Network? =
+    if (Build.VERSION.SDK_INT >= 23) manager.boundNetworkForProcess
+    else ConnectivityManager.getProcessDefaultNetwork()
+
+@Suppress("DEPRECATION")
+internal fun bindControllerProcess(manager: ConnectivityManager, network: Network?): Boolean =
+    if (Build.VERSION.SDK_INT >= 23) manager.bindProcessToNetwork(network)
+    else ConnectivityManager.setProcessDefaultNetwork(network)
+
+internal fun ControllerRoute.prepareSystemRouting(manager: ConnectivityManager) {
+    if (vpn != null && processNetwork(manager) != null && !bindControllerProcess(manager, null))
+        throw SessionException(SessionFailure.ROUTE)
+}
 
 internal fun parseIpv4(input: String): Long? {
     val parts = input.split('.')

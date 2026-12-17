@@ -1,0 +1,30 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
+    <application android:name="${debugAudioApplication}" android:label="@string/lab_name"
+        android:icon="@drawable/lab_launcher" android:roundIcon="@drawable/lab_launcher"
+        tools:replace="android:label,android:icon,android:roundIcon">
+        <activity android:name=".lab.LabActivity" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+        <activity android:name=".ControlActivity" android:exported="false" tools:replace="android:exported">
+            <intent-filter tools:node="removeAll" />
+        </activity>
+        <activity android:name=".audio.AudioMonitorActivity" android:exported="false"
+            android:label="@string/lab_audio_analyzer" />
+        <service android:name=".audio.AudioCaptureService" android:exported="false"
+            android:foregroundServiceType="mediaProjection|microphone" />
+        <activity android:name=".realtime.RealtimeTestActivity" android:exported="false"
+            android:label="@string/lab_realtime" />
+        <service android:name=".realtime.RealtimeTestService" android:exported="false" />
+        <activity android:name=".realtime.AudioModulationActivity" android:exported="false"
+            android:label="@string/lab_modulation" />
+    </application>
+</manifest>
