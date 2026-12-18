@@ -37,3 +37,9 @@ adb -e pull /sdcard/Android/data/com.example.mclightingapp/files/app005/. build/
 ```
 
 Для проверки переноса длинного имени установите в настройках эмулятора увеличенный шрифт. Тест меняет язык приложения между английским и русским и восстанавливает его после выполнения.
+
+## Имена APK
+
+APK основного приложения и экспериментального QuickJS-модуля получают имя `McLightingApp-<versionName>-<YYYY-MM-DD>-<variant>.apk`. Например, `McLightingApp-1.0.0-2026-12-18-debug.apk`. Версия берётся из конфигурации варианта Android (`versionName`), дата — локальная календарная дата запуска Gradle. Для новой версии изменяйте versionName и versionCode в build.gradle. Переименование выполняется через Android Components API и отражается в output-metadata.json.
+
+Сборка подписанного пользовательского APK и ручная публикация описаны в [APP-RELEASE-002](APP-RELEASE-002_REPORT.md).

@@ -1,4 +1,13 @@
-﻿package com.example.mclightingapp
+/*
+ * @FilePath: audio-core/src/main/java/com/example/mclightingapp/EmbeddedFirmware.kt
+ * @Description: All rights to copy, modify, distribute, and reproduce this software are reserved by Exeland (K. V. Nikitin).
+ * @Author: Exeland (K. V. Nikitin)
+ * @Date: 2026-12-18
+ * @Copyright: Copyright (c) 2026 Exeland (K. V. Nikitin). All rights reserved.
+ * @Contact: exeland86@gmail.com
+ */
+
+package com.example.mclightingapp
 
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
@@ -9,15 +18,17 @@ import java.security.MessageDigest
 
 const val FIRMWARE_IMAGE = "firmware/McLighting.bin"
 const val FIRMWARE_MANIFEST = "firmware/manifest.json"
+const val FIRMWARE_BUNDLE = "firmware/esp8266"
 private const val MAX_IMAGE = 0xF0000
 private const val HARDWARE_PROFILE = "mclighting-esp8266-ota-f0000"
 
 data class EmbeddedFirmware(
     val hardware: String, val version: String, val build: String, val api: Int,
-    val size: Int, val sha256: String
+    val size: Int, val sha256: String,
+    private val imagePath: String = FIRMWARE_IMAGE
 ) {
     fun verifiedImage(open: (String) -> InputStream): ByteArray =
-        open(FIRMWARE_IMAGE).use { input ->
+        open(imagePath).use { input ->
             val bytes = input.readBounded(size)
             if (bytes.size != size || bytes.sha256() != sha256) throw IOException("Embedded image integrity")
             bytes
@@ -25,7 +36,19 @@ data class EmbeddedFirmware(
 
     companion object {
         fun read(open: (String) -> InputStream): EmbeddedFirmware? {
+            var imagePath = "$FIRMWARE_BUNDLE/McLighting.bin"
             val stream = try {
+                open("$FIRMWARE_BUNDLE/manifest.json")
+            } catch (_: FileNotFoundException) {
+                imagePath = FIRMWARE_IMAGE
+                openLegacy(open) ?: return null
+            }
+            val json = stream.use { JsonParser().parse(it.readBounded(4096).toString(Charsets.UTF_8)).asJsonObject }
+            return if (imagePath == FIRMWARE_IMAGE) parse(json, imagePath) else readUsbManifest(json, open)
+        }
+
+        private fun openLegacy(open: (String) -> InputStream): InputStream? {
+            return try {
                 open(FIRMWARE_MANIFEST)
             } catch (_: FileNotFoundException) {
                 try {
@@ -35,7 +58,26 @@ data class EmbeddedFirmware(
                 }
                 throw IOException("Missing embedded manifest")
             }
-            val json = stream.use { JsonParser().parse(it.readBounded(4096).toString(Charsets.UTF_8)).asJsonObject }
+        }
+
+        private fun readUsbManifest(json: JsonObject, open: (String) -> InputStream): EmbeddedFirmware {
+            require(json.number("format_version") == 1 && json.string("product") == "McLightingIDF" &&
+                json.string("chip") == "esp8266" && json.number("flash_size_bytes") == 4 * 1024 * 1024)
+            val images = requireNotNull(json.getAsJsonArray("images"))
+            val application = images.map { it.asJsonObject }.single { it.string("role") == "application" }
+            require(application.string("file") == "McLighting.bin")
+            val version = requireNotNull(json.string("firmware_version"))
+            val size = requireNotNull(application.number("size"))
+            val sha256 = requireNotNull(application.string("sha256"))
+            require(versionParts(version) != null && size in 288..MAX_IMAGE && sha256.matches(hash))
+            val path = "$FIRMWARE_BUNDLE/McLighting.bin"
+            val bytes = open(path).use { it.readBounded(size) }
+            if (bytes.size != size || bytes.sha256() != sha256) throw IOException("Embedded image integrity")
+            val build = bytes.copyOfRange(size - 32, size).joinToString("") { "%02x".format(it.toInt() and 0xff) }
+            return EmbeddedFirmware(HARDWARE_PROFILE, version, build, 1, size, sha256, path)
+        }
+
+        private fun parse(json: JsonObject, imagePath: String): EmbeddedFirmware {
             require(json.number("manifest_version") == 1 && json.string("type") == "McLighting" &&
                 json.string("file") == "McLighting.bin")
             val hardware = requireNotNull(json.string("hardware_id"))
@@ -46,7 +88,7 @@ data class EmbeddedFirmware(
             val sha256 = requireNotNull(json.string("sha256"))
             require(hardware == HARDWARE_PROFILE && versionParts(version) != null && build.matches(hash) &&
                 api == 1 && size in 288..MAX_IMAGE && sha256.matches(hash))
-            return EmbeddedFirmware(hardware, version, build, api, size, sha256)
+            return EmbeddedFirmware(hardware, version, build, api, size, sha256, imagePath)
         }
     }
 }

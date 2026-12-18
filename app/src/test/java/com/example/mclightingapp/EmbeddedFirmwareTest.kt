@@ -1,8 +1,16 @@
+/*
+ * @FilePath: app/src/test/java/com/example/mclightingapp/EmbeddedFirmwareTest.kt
+ * @Description: All rights to copy, modify, distribute, and reproduce this software are reserved by Exeland (K. V. Nikitin).
+ * @Author: Exeland (K. V. Nikitin)
+ * @Date: 2026-12-18
+ * @Copyright: Copyright (c) 2026 Exeland (K. V. Nikitin). All rights reserved.
+ * @Contact: exeland86@gmail.com
+ */
+
 package com.example.mclightingapp
 
 import org.junit.Assert.*
 import org.junit.Test
-import java.io.ByteArrayInputStream
 import java.io.IOException
 import java.security.MessageDigest
 
@@ -17,7 +25,35 @@ class EmbeddedFirmwareTest {
          "version":"0.10.0","build_id":"$build","api_version":1,"file":"McLighting.bin",
          "size":300,"sha256":"$hash"}
     """.trimIndent()
-    private val bundle = requireNotNull(EmbeddedFirmware.read { ByteArrayInputStream(manifest.toByteArray()) })
+    private val bundle = requireNotNull(EmbeddedFirmware.read { path ->
+        if (path != FIRMWARE_MANIFEST) throw java.io.FileNotFoundException(path)
+        manifest.byteInputStream()
+    })
+
+    @Test fun otaReadsTheSharedEsp8266Image() {
+        val usbManifest = """
+            {"format_version":1,"product":"McLightingIDF","chip":"esp8266","flash_size_bytes":4194304,
+             "firmware_version":"1.0.0","images":[{"role":"application","file":"McLighting.bin",
+             "size":300,"sha256":"$hash"}]}
+        """.trimIndent()
+        fun open(path: String) = when (path) {
+            "$FIRMWARE_BUNDLE/manifest.json" -> usbManifest.byteInputStream()
+            "$FIRMWARE_BUNDLE/McLighting.bin" -> image.inputStream()
+            else -> throw java.io.FileNotFoundException(path)
+        }
+        val embedded = requireNotNull(EmbeddedFirmware.read(::open))
+        assertArrayEquals(image, embedded.verifiedImage(::open))
+    }
+
+    @Test fun otaStillReadsLegacyAssets() {
+        fun open(path: String) = when (path) {
+            FIRMWARE_MANIFEST -> manifest.byteInputStream()
+            FIRMWARE_IMAGE -> image.inputStream()
+            else -> throw java.io.FileNotFoundException(path)
+        }
+        val embedded = requireNotNull(EmbeddedFirmware.read(::open))
+        assertArrayEquals(image, embedded.verifiedImage(::open))
+    }
 
     @Test fun digestRejectsAlteredOrTruncatedAssets() {
         assertArrayEquals(image, bundle.verifiedImage { image.inputStream() })

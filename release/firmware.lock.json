@@ -1,0 +1,8 @@
+{
+    "tag":  "v1.0.0-rc.1",
+    "version":  "1.0.0",
+    "git_revision":  "f624799de3af83cadd059484c29a51371431ded0",
+    "manifest_sha256":  "9e57edf5caf4046a7083e0fe395a83d7e70fe667436c9d3a8a4b6e86396ab866",
+    "image_sha256":  "47e4a253fe30902255058c42c3aa9739d3ae0d96cf1cf441a9a0fc727d74b606",
+    "usb_sha256":  "f88267f1e772b5f4205251963acef31a8860ee7bcf4757bd33c0fd6289ab3d7b"
+}

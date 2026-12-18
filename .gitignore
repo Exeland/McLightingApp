@@ -17,3 +17,13 @@ local.properties
 # Local firmware and DSP diagnostic artifacts
 /app/src/main/assets/firmware/
 /.scratch/audio-2d-001b/
+
+# Local Android signing material
+*.jks
+*.keystore
+/keystore.properties
+/app/keystore.properties
+
+# Gradle and Kotlin build outputs
+/audio-core/build/
+/.kotlin/

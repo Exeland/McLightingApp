@@ -1,3 +1,12 @@
+/*
+ * @FilePath: app/build.gradle
+ * @Description: All rights to copy, modify, distribute, and reproduce this software are reserved by Exeland (K. V. Nikitin).
+ * @Author: Exeland (K. V. Nikitin)
+ * @Date: 2026-12-18
+ * @Copyright: Copyright (c) 2026 Exeland (K. V. Nikitin). All rights reserved.
+ * @Contact: exeland86@gmail.com
+ */
+
 plugins {
     id 'com.android.application'
 }
@@ -41,6 +50,17 @@ android {
     }
 }
 
+androidComponents {
+    def buildDate = java.time.LocalDate.now().toString()
+    onVariants(selector().all()) { variant ->
+        variant.outputs.each { output ->
+            output.outputFileName.set(output.versionName.map { version ->
+                "McLightingApp-${version}-${buildDate}-${variant.name}.apk"
+            })
+        }
+    }
+}
+
 dependencies {
 
     implementation 'androidx.core:core-ktx:1.7.0'
@@ -61,14 +81,32 @@ dependencies {
     androidTestImplementation 'androidx.test.espresso:espresso-core:3.5.0'
 }
 
-def firmwareAssets = layout.projectDirectory.dir("src/main/assets/firmware")
+def releaseOutput = providers.gradleProperty('releaseOutput').map { file(it) }
+if (releaseOutput.isPresent()) layout.buildDirectory.set(releaseOutput.get())
+
+def releaseAssets = providers.gradleProperty('releaseAssets').map { file(it) }
+if (releaseAssets.isPresent()) {
+    android.sourceSets.main.assets.setSrcDirs([releaseAssets.get()])
+}
+def firmwareAssets = releaseAssets.map { new File(it, 'firmware') }
+    .orElse(layout.projectDirectory.dir('src/main/assets/firmware').asFile)
+def firmwareLock = rootProject.layout.projectDirectory.file('release/firmware.lock.json')
 def verifyEmbeddedFirmware = tasks.register("verifyEmbeddedFirmware") {
-    inputs.files(firmwareAssets.file("McLighting.bin"), firmwareAssets.file("manifest.json"))
+    inputs.files(firmwareAssets.map { fileTree(it) })
+    inputs.file(firmwareLock)
     doLast {
-        def folder = firmwareAssets.asFile
+        def root = firmwareAssets.get()
+        def bundle = new File(root, 'esp8266')
+        def folder = bundle.exists() ? bundle : root
+        if (bundle.exists() && (root.list() as Set) != (['esp8266'] as Set)) {
+            throw new GradleException('Unexpected files beside the ESP8266 firmware bundle')
+        }
+        if (releaseAssets.isPresent() && !bundle.isDirectory()) {
+            throw new GradleException('Release assets require firmware/esp8266')
+        }
         def image = new File(folder, "McLighting.bin")
         def manifest = new File(folder, "manifest.json")
-        if (!image.exists() && !manifest.exists()) return
+        if (!bundle.exists() && !image.exists() && !manifest.exists()) return
         if (!image.isFile() || !manifest.isFile() || image.length() < 288 || image.length() > 0xF0000 ||
                 manifest.length() > 4096) {
             throw new GradleException("Incomplete or oversized embedded firmware package")
@@ -77,21 +115,121 @@ def verifyEmbeddedFirmware = tasks.register("verifyEmbeddedFirmware") {
         byte[] bytes = image.bytes
         def hash = java.security.MessageDigest.getInstance("SHA-256").digest(bytes).encodeHex().toString()
         def buildId = Arrays.copyOfRange(bytes, bytes.length - 32, bytes.length).encodeHex().toString()
-        if (data.manifest_version != 1 || data.type != "McLighting" ||
-                data.hardware_id != "mclighting-esp8266-ota-f0000" || data.api_version != 1 ||
-                !(data.version ==~ /[0-9]+\.[0-9]+\.[0-9]+/) || data.version.length() > 31 ||
+        def version = data.version
+        if (bundle.exists()) {
+            version = data.firmware_version
+            validateUsbFirmware(folder, data, hash)
+            def pin = new groovy.json.JsonSlurper().parse(firmwareLock.asFile)
+            if (data.dirty != false || data.channel != 'prerelease' || data.git_revision != pin.git_revision ||
+                    version != pin.version || hash != pin.image_sha256 ||
+                    java.security.MessageDigest.getInstance('SHA-256').digest(manifest.bytes).encodeHex().toString() != pin.manifest_sha256) {
+                throw new GradleException('Embedded USB firmware does not match the clean tagged release lock')
+            }
+        } else if (data.manifest_version != 1 || data.type != 'McLighting' ||
+                data.hardware_id != 'mclighting-esp8266-ota-f0000' || data.api_version != 1 ||
                 data.file != image.name || data.size != bytes.length || data.sha256 != hash || data.build_id != buildId) {
-            throw new GradleException("Embedded firmware manifest does not match the OTA image")
+            throw new GradleException('Embedded firmware manifest does not match the OTA image')
+        }
+        if (!(version instanceof String) || version.length() > 31 || !(version ==~ /[0-9]+\.[0-9]+\.[0-9]+/)) {
+            throw new GradleException('Invalid embedded firmware version')
         }
         def descriptor = java.nio.ByteBuffer.wrap(bytes).order(java.nio.ByteOrder.LITTLE_ENDIAN)
         int start = 16
         if (descriptor.getInt(start) != (int) 0xABCD5432L) start += 8 + descriptor.getInt(12)
         if ((bytes[0] & 255) != 0xE9 || start < 16 || start > bytes.length - 256 ||
                 descriptor.getInt(start) != (int) 0xABCD5432L ||
-                new String(bytes, start + 16, 32, "US-ASCII").split("\\x00", 2)[0] != data.version ||
-                new String(bytes, start + 48, 32, "US-ASCII").split("\\x00", 2)[0] != data.type) {
+                new String(bytes, start + 16, 32, "US-ASCII").split("\\x00", 2)[0] != version ||
+                new String(bytes, start + 48, 32, "US-ASCII").split("\\x00", 2)[0] != 'McLighting') {
             throw new GradleException("Embedded OTA application descriptor does not match the manifest")
         }
     }
 }
 tasks.named("preBuild").configure { dependsOn(verifyEmbeddedFirmware) }
+
+void validateUsbFirmware(File folder, Map manifest, String applicationHash) {
+    def require = { condition, String reason ->
+        if (!condition) throw new GradleException("Invalid FW-RELEASE USB manifest: $reason")
+    }
+    require(manifest.format_version == 1 && manifest.product == 'McLightingIDF' && manifest.chip == 'esp8266' &&
+        manifest.git_revision instanceof String && manifest.git_revision ==~ /[0-9a-f]{40}/ &&
+        manifest.dirty instanceof Boolean && manifest.channel in ['stable', 'prerelease'] &&
+        manifest.flash_mode in ['dio', 'dout', 'qio', 'qout'] && manifest.flash_frequency in ['20m', '26m', '40m', '80m'] &&
+        manifest.sector_size == 4096 && manifest.flash_size_bytes == 4194304 &&
+        manifest.images instanceof List && manifest.partitions instanceof List, 'schema or hardware profile')
+    def sector = manifest.sector_size
+    def capacity = manifest.flash_size_bytes
+    def names = ['manifest.json'] as Set
+    def roles = [:]
+    def images = manifest.images
+    images.each { entry ->
+        require(entry instanceof Map && entry.file instanceof String && entry.file ==~ /[A-Za-z0-9_][A-Za-z0-9_.-]*\.bin/ &&
+            !names.any { it.equalsIgnoreCase(entry.file) } &&
+            entry.role in ['bootloader', 'partition_table', 'application', 'ota_data_initial', 'phy_init'] &&
+            !roles.containsKey(entry.role) && entry.size instanceof Integer && entry.size in 1..capacity &&
+            entry.offset instanceof Integer && entry.offset >= 0 && entry.offset % sector == 0 &&
+            entry.erase_end instanceof Integer && entry.erase_end == entry.offset + ((entry.size + sector - 1).intdiv(sector) * sector) &&
+            entry.erase_end <= capacity && entry.sha256 instanceof String && entry.sha256 ==~ /[0-9a-f]{64}/, 'image descriptor')
+        names.add(entry.file)
+        roles[entry.role] = entry
+        def asset = new File(folder, entry.file)
+        require(asset.isFile() && asset.length() == entry.size &&
+            java.security.MessageDigest.getInstance('SHA-256').digest(asset.bytes).encodeHex().toString() == entry.sha256,
+            "file or digest: ${entry.file}")
+    }
+    require((folder.list() as Set) == names && roles.keySet().containsAll(['bootloader', 'partition_table', 'application']), 'bundle contents')
+    require(roles.application.file == 'McLighting.bin' && roles.application.sha256 == applicationHash &&
+        images.count { it.sha256 == applicationHash } == 1, 'unique OTA image')
+    int end = 0
+    images.sort(false) { it.offset }.each {
+        require(it.offset >= end, 'intersecting erase ranges')
+        end = it.erase_end
+    }
+    byte[] table = new File(folder, roles.partition_table.file).bytes
+    require(table.length == 3072, 'partition table length')
+    def rows = []
+    def buffer = java.nio.ByteBuffer.wrap(table).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+    for (int position = 0; position < table.length; position += 32) {
+        int magic = buffer.getShort(position) & 0xffff
+        if (magic == 0xffff || magic == 0xebeb) {
+            int padding = position
+            if (magic == 0xebeb) {
+                require((position + 2..<position + 16).every { table[it] == -1 }, 'partition checksum marker')
+                require(Arrays.equals(Arrays.copyOfRange(table, position + 16, position + 32),
+                    java.security.MessageDigest.getInstance('MD5').digest(Arrays.copyOf(table, position))), 'partition checksum')
+                padding += 32
+            }
+            require((padding..<table.length).every { table[it] == -1 }, 'partition padding')
+            break
+        }
+        require(magic == 0x50aa, 'partition entry magic')
+        rows.add([name: new String(table, position + 12, 16, 'US-ASCII').split('\\x00', 2)[0],
+            type: table[position + 2] & 255, subtype: table[position + 3] & 255,
+            offset: buffer.getInt(position + 4), size: buffer.getInt(position + 8), flags: buffer.getInt(position + 28)])
+    }
+    rows.sort { it.offset }
+    require(rows && rows == manifest.partitions && rows*.name.toSet().size() == rows.size(), 'partition table differs from manifest')
+    end = 0
+    rows.each {
+        require(it.offset >= end && it.offset % sector == 0 && it.size > 0 && it.size % sector == 0 &&
+            (long) it.offset + it.size <= capacity, 'partition bounds')
+        end = it.offset + it.size
+    }
+    def slots = rows.findAll { it.type == 0 && it.subtype in [16, 17] }
+    require(slots*.offset == [0x10000, 0x110000] && slots.every { it.size == 0xf0000 } &&
+        roles.application.offset == slots.first().offset, 'OTA slot layout')
+    if (rows.any { it.type == 1 && it.subtype == 0 }) require(roles.ota_data_initial != null, 'initial OTA metadata missing')
+    images.each { entry ->
+        def overlaps = rows.findAll { entry.offset < it.offset + it.size && entry.erase_end > it.offset }
+        if (entry.role in ['bootloader', 'partition_table']) {
+            require(!overlaps && entry.offset == (entry.role == 'bootloader' ? 0 : 0x8000), 'system image offset')
+        } else {
+            def target = overlaps.size() == 1 ? overlaps[0] : null
+            require(target && entry.offset == target.offset && entry.erase_end <= target.offset + target.size,
+                'image escapes its partition')
+            if (entry.role == 'ota_data_initial') {
+                require(target.type == 1 && target.subtype == 0 && new File(folder, entry.file).bytes.every { it == -1 }, 'OTA data image')
+            }
+            if (entry.role == 'phy_init') require(target.type == 1 && target.subtype == 1, 'PHY data image')
+        }
+    }
+}
