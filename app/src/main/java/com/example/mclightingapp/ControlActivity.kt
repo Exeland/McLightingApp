@@ -157,6 +157,14 @@ class ControlActivity : AppCompatActivity() {
                         true
                     }
                 }
+                menu.add(R.string.about_app).setOnMenuItemClickListener {
+                    MaterialAlertDialogBuilder(this@ControlActivity)
+                        .setTitle(R.string.about_app)
+                        .setMessage(getString(R.string.about_app_details, getString(R.string.app_name), BuildConfig.VERSION_NAME))
+                        .setPositiveButton(android.R.string.ok, null)
+                        .show()
+                    true
+                }
                 show()
             }
         }

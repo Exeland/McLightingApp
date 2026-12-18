@@ -77,25 +77,14 @@ class AudioModulationActivity : Activity() {
         val sources = if (Build.VERSION.SDK_INT >= 29) listOf("Variable tone", "Microphone", "Playback")
             else listOf("Variable tone", "Microphone")
         val mode = spinner("Mode", listOf("Direct HTTP (AUDIO-003C)",
-            "Local generators HTTP (MODULATION-002A)", "Local generators UDP (MODULATION-004C)", "Direct UDP ATAG v2"))
+            "Local generators HTTP (MODULATION-002A)", "Local generators UDP (MODULATION-004C)", "Direct UDP ATAG v3"))
         val source = spinner("Audio source", sources)
-        var groupSelection: Set<Pair<String, String>>? = null
-        val groupButton = button("Select Direct UDP controllers") {
-            val choices = controllers.filter { it.deviceId != null }
-            val keys = choices.map { checkNotNull(it.deviceId) to it.ip.trimStart('/') }
-            val selected = groupSelection ?: controllers.getOrNull(devices.selectedItemPosition)
-                ?.let { setOf(it.deviceId to it.ip.trimStart('/')) }.orEmpty()
-            val checked = BooleanArray(keys.size) { keys[it] in selected }
-            AlertDialog.Builder(this).setTitle("Direct UDP controllers")
-                .setMultiChoiceItems(choices.map { "${it.name} (${it.ip})" }.toTypedArray(), checked) { _, i, value ->
-                    checked[i] = value
-                }
-                .setPositiveButton("Apply") { _, _ ->
-                    groupSelection = keys.filterIndexed { i, _ -> checked[i] }.toSet()
-                    status.text = groupSelection.orEmpty().joinToString(", ") { it.second }
-                }
-                .setNegativeButton("Cancel", null)
-                .show()
+        val destination = spinner("ATAG v3 destination", listOf("Unicast", "Subnet broadcast"))
+        val destinationLabel = column.getChildAt(column.childCount - 2)
+        val v3Help = TextView(this).apply {
+            text = "Enable ATAG v3 in the controller web settings. Broadcast reaches all enabled " +
+                "controllers on this subnet whose IP filter allows this sender."
+            column.addView(this)
         }
         val rateLabel = column.childCount
         val rate = spinner("Send rate", listOf("10 Hz", "25 Hz", "50 Hz"), 1)
@@ -144,7 +133,10 @@ class AudioModulationActivity : Activity() {
             }
             show(rateLabel, udpStart, index != 1)
             show(udpStart, directStart, index == 2)
-            groupButton.visibility = if (index == 3) View.VISIBLE else View.GONE
+            val directVisibility = if (index == 3) View.VISIBLE else View.GONE
+            destination.visibility = directVisibility
+            destinationLabel.visibility = directVisibility
+            v3Help.visibility = directVisibility
             show(directStart, localStart, index == 0 || index == 3)
             show(localStart, localEnd, index == 1)
             if (udpSources != (index >= 2)) {
@@ -261,22 +253,17 @@ class AudioModulationActivity : Activity() {
             if (pending != null || permissionInFlight || capture.snapshot.busy) return
             val direct = mode.selectedItemPosition == 3
             val selected = controllers.getOrNull(devices.selectedItemPosition)
-            val group = if (direct && groupSelection != null) {
-                controllers.filter { (it.deviceId to it.ip.trimStart('/')) in groupSelection.orEmpty() }
-            } else listOfNotNull(selected)
-            if (direct && groupSelection?.size?.let { it != group.size } == true) {
-                status.text = "Select the controllers again"
-                return
-            }
-            val device = group.firstOrNull()
+            val broadcast = direct && destination.selectedItemPosition == 1
+            val device = selected.takeUnless { broadcast }
+            val group = listOfNotNull(device)
             showMode(mode.selectedItemPosition)
             val udp = mode.selectedItemPosition == 2
             val secret = password.text.toString()
-            if (device == null || device.deviceId == null) {
+            if (!broadcast && device?.deviceId == null) {
                 status.text = "Select a discovered controller"
                 return
             }
-            if (secret.isNotEmpty() && !validControllerPassword(secret)) {
+            if (!direct && secret.isNotEmpty() && !validControllerPassword(secret)) {
                 password.error = "Invalid controller password"
                 return
             }
@@ -288,12 +275,13 @@ class AudioModulationActivity : Activity() {
             val idToken = capture.begin() ?: return
             directCaptureId = idToken.takeIf { direct }
             LocalModulationStatus.reset()
-            store.select(device)
+            device?.let { store.select(it) }
             val id = sources.indexOf(source.selectedItem.toString()) + 1
             pending = Intent(this, AudioCaptureService::class.java)
                 .putExtra(AudioCaptureRequest.SOURCE, id).putExtra(AudioCaptureRequest.SIGNAL, 5)
                 .putExtra(ModulationCaptureState.EXTRA, idToken)
                 .putExtra(AudioCaptureRequest.DIRECT, direct)
+                .putExtra(AudioCaptureRequest.DIRECT_BROADCAST, broadcast)
                 .putExtra(AudioCaptureRequest.DIRECT_SETTINGS, ModulationSettings.json.get().takeIf { direct })
                 .putExtra(AudioCaptureRequest.DIRECT_IDS, group.mapNotNull { it.deviceId }.toTypedArray())
                 .putExtra(AudioCaptureRequest.DIRECT_HOSTS, group.map { it.ip.trimStart('/') }.toTypedArray())
@@ -301,8 +289,8 @@ class AudioModulationActivity : Activity() {
                 .putExtra(AudioCaptureRequest.UDP_SETTINGS, udpSettings.takeIf { udp })
                 .putExtra(AudioCaptureRequest.LOCAL, mode.selectedItemPosition == 1)
                 .putExtra(AudioCaptureRequest.MODULATE, true).putExtra(AudioCaptureRequest.RATE, listOf(10, 25, 50)[rate.selectedItemPosition])
-                .putExtra(AudioCaptureRequest.DEVICE_ID, device.deviceId).putExtra(AudioCaptureRequest.ADDRESS, device.ip.trimStart('/'))
-                .putExtra(AudioCaptureRequest.PASSWORD, secret.takeIf { it.isNotEmpty() })
+                .putExtra(AudioCaptureRequest.DEVICE_ID, device?.deviceId).putExtra(AudioCaptureRequest.ADDRESS, device?.ip?.trimStart('/'))
+                .putExtra(AudioCaptureRequest.PASSWORD, secret.takeIf { !direct && it.isNotEmpty() })
             password.text.clear()
             if (id != 1 && checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
                 permissionInFlight = true

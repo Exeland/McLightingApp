@@ -10,7 +10,8 @@ internal class DirectPcmProcessor(
     private val clear: () -> Unit,
     private val publish: (DirectSnapshot) -> Unit,
     private val http: com.example.mclightingapp.realtime.RealtimeSnapshotSink? = null,
-    private val metrics: ((PcmSpectrum) -> Unit)? = null
+    private val metrics: ((PcmSpectrum) -> Unit)? = null,
+    private val atagVersion: Int = 2
 ) {
     private val spectrum = PcmSpectrum()
     private val samples = FloatArray(PcmSpectrum.SIZE)
@@ -140,9 +141,13 @@ internal class DirectPcmProcessor(
             (if (mask and 2 != 0) 3 else 0) + (if (mask and 4 != 0) 5 else 0))
         packet[0] = 0x4d
         packet[1] = 0x4c
-        packet[2] = 2
-        packet[4] = 1
-        checkNotNull(token).copyInto(packet, 8)
+        if (atagVersion == 3) {
+            com.example.mclightingapp.realtime.writeAtagV3Header(packet, checkNotNull(token), 1)
+        } else {
+            packet[2] = 2
+            packet[4] = 1
+            checkNotNull(token).copyInto(packet, 8)
+        }
         var index = 24
         if (mask and 1 != 0) {
             packet[index++] = 1

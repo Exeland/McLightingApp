@@ -1,9 +1,8 @@
 <resources>
     <string name="music_title">Music lighting</string>
     <string name="music_devices">Select controllers</string>
-    <string name="music_broadcast">Broadcast (all saved controllers on this subnet)</string>
+    <string name="music_broadcast">Broadcast (entire subnet)</string>
     <string name="music_broadcast_network">Broadcast requires a local Wi-Fi or Ethernet subnet without a VPN.</string>
-    <string name="music_broadcast_no_targets">Save at least one controller on the current subnet to use Broadcast.</string>
     <string name="music_no_devices">Find and save a controller before starting music lighting.</string>
     <string name="music_source">Audio source</string>
     <string name="music_microphone">Microphone</string>
@@ -28,13 +27,13 @@
     <string name="music_stop">Stop</string>
     <string name="music_idle">Stopped</string>
     <string name="music_starting">Preparing controllers and audio…</string>
-    <string name="music_running">Music lighting is running</string>
+    <string name="music_running">Sending UDP · receipt unconfirmed</string>
     <string name="music_stopping">Stopping…</string>
     <string name="music_error">Session ended</string>
     <string name="music_reason">%1$s. %2$s</string>
     <string name="music_invalid">Check the modulation settings.</string>
     <string name="music_permission_denied">Audio capture permission was denied.</string>
-    <string name="music_selection_required">Select at least one controller and one channel.</string>
+    <string name="music_selection_required">Select one controller or Broadcast and at least one channel.</string>
     <string name="music_route_changed">The controller network changed.</string>
     <string name="music_audio_timeout">Audio capture stopped supplying samples.</string>
     <string name="music_projection_revoked">Device audio capture permission was revoked.</string>
@@ -61,4 +60,8 @@
     <string name="music_color_mode">RGB algorithm</string>
     <string name="music_color_frequency">Dominant frequency</string>
     <string name="music_color_bands">Band energy</string>
+    <string name="music_atag_v3_help">Enable ATAG v3 in the controller’s web settings. Broadcast reaches every enabled controller on the subnet whose IP filter allows this sender.</string>
+    <string name="music_atag_waiting">Waiting to send ATAG v3</string>
+    <string name="music_atag_sending">Sending ATAG v3 · receipt unconfirmed</string>
+    <string name="music_udp_interrupted">UDP transmission interrupted. Start again to resume.</string>
 </resources>

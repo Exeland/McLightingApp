@@ -89,6 +89,7 @@ class MusicLightingActivity : AppCompatActivity() {
         button(R.string.back) { finish() }
         label(R.string.music_title).apply { textSize = 24f }
         selection = button(R.string.music_devices) { chooseDevices() }
+        label(R.string.music_atag_v3_help)
         val sources = listOf(getString(R.string.music_microphone)) +
             if (Build.VERSION.SDK_INT >= 29) listOf(getString(R.string.music_playback)) else emptyList()
         val source = spinner(R.string.music_source, sources, preferences.getInt("source", 0))
@@ -159,21 +160,16 @@ class MusicLightingActivity : AppCompatActivity() {
         column.addView(advanced)
         settings(advanced, options)
         start = button(R.string.music_start) {
-            val targets = if (broadcast) {
+            val targets = if (broadcast) emptyList() else available().filter { it.deviceId in selected }
+            if (broadcast) {
                 val route = controllerRoute(getSystemService(ConnectivityManager::class.java))
-                val local = route.local
-                if (route.vpn != null || local == null || local.prefix >= 31) {
+                if (route.vpn != null || route.local?.prefix?.let { it < 31 } != true) {
                     showStartError(R.string.music_broadcast_network)
                     return@button
                 }
-                available().filter { parseIpv4(it.ip)?.let(route::allowsAddress) == true }
-            } else available().filter { it.deviceId in selected }
-            if (broadcast && targets.isEmpty()) {
-                showStartError(R.string.music_broadcast_no_targets)
-                return@button
             }
             val mask = channels.mapIndexed { index, box -> if (box.isChecked) 1 shl index else 0 }.sum()
-            if (targets.isEmpty() || mask == 0) {
+            if ((!broadcast && targets.size != 1) || mask == 0) {
                 showStartError(R.string.music_selection_required)
                 return@button
             }
@@ -211,8 +207,8 @@ class MusicLightingActivity : AppCompatActivity() {
                 .putExtra(AudioCaptureRequest.DIRECT_SETTINGS, config.toString())
                 .putExtra(AudioCaptureRequest.DIRECT_IDS, targets.mapNotNull { it.deviceId }.toTypedArray())
                 .putExtra(AudioCaptureRequest.DIRECT_HOSTS, targets.map { it.ip }.toTypedArray())
-                .putExtra(AudioCaptureRequest.DEVICE_ID, targets.first().deviceId)
-                .putExtra(AudioCaptureRequest.ADDRESS, targets.first().ip)
+                .putExtra(AudioCaptureRequest.DEVICE_ID, targets.firstOrNull()?.deviceId)
+                .putExtra(AudioCaptureRequest.ADDRESS, targets.firstOrNull()?.ip)
             start.isEnabled = false
             if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
                 requestSource()
@@ -235,31 +231,16 @@ class MusicLightingActivity : AppCompatActivity() {
 
     private fun chooseDevices() {
         val devices = available()
-        if (devices.isEmpty()) {
-            showStartError(R.string.music_no_devices)
-            return
-        }
-        val checked = BooleanArray(devices.size + 1) { index ->
-            if (index == 0) broadcast else !broadcast && devices[index - 1].deviceId in selected
-        }
+        var choice = if (broadcast) 0 else devices.indexOfFirst { it.deviceId in selected }
+            .takeIf { it >= 0 }?.plus(1) ?: -1
         val choices = listOf(getString(R.string.music_broadcast)) + devices.map { "${name(it)} (${it.ip})" }
         MaterialAlertDialogBuilder(this).setTitle(R.string.music_devices)
-            .setMultiChoiceItems(choices.toTypedArray(), checked) { dialog, i, on ->
-                checked[i] = on
-                if (on) {
-                    val list = (dialog as androidx.appcompat.app.AlertDialog).listView
-                    val incompatible = if (i == 0) devices.indices.map { it + 1 } else listOf(0)
-                    for (index in incompatible) {
-                        checked[index] = false
-                        list.setItemChecked(index, false)
-                    }
-                }
-            }.setNegativeButton(android.R.string.cancel, null)
+            .setSingleChoiceItems(choices.toTypedArray(), choice) { _, i -> choice = i }
+            .setNegativeButton(android.R.string.cancel, null)
             .setPositiveButton(android.R.string.ok) { _, _ ->
-                broadcast = checked[0]
-                if (!broadcast) {
-                    selected = devices.filterIndexed { i, _ -> checked[i + 1] }.mapNotNull { it.deviceId }.toSet()
-                }
+                if (choice < 0) return@setPositiveButton
+                broadcast = choice == 0
+                if (!broadcast) selected = setOf(checkNotNull(devices[choice - 1].deviceId))
                 preferences.edit().putBoolean("broadcast", broadcast).putStringSet("devices", selected).apply()
                 updateSelection()
             }.show()
@@ -347,6 +328,7 @@ class MusicLightingActivity : AppCompatActivity() {
         "Controller identity changed" -> R.string.music_controller_identity
         "Controller request timed out" -> R.string.music_controller_timeout
         "Unknown controller state", "Invalid controller response" -> R.string.music_controller_state_unknown
+        "UDP send interrupted" -> R.string.music_udp_interrupted
         "PCM timeout" -> R.string.music_audio_timeout
         "MediaProjection permission revoked" -> R.string.music_projection_revoked
         "All controller sessions ended" -> R.string.music_remote_ended
@@ -366,6 +348,8 @@ class MusicLightingActivity : AppCompatActivity() {
                 ControllerPhase.REJECTED -> R.string.music_controller_denied
                 ControllerPhase.ENDED -> R.string.music_controller_ended
                 ControllerPhase.ACTIVE -> R.string.music_controller_active
+                ControllerPhase.WAITING_TO_SEND -> R.string.music_atag_waiting
+                ControllerPhase.SENDING_UNCONFIRMED -> R.string.music_atag_sending
                 ControllerPhase.UNKNOWN -> R.string.music_controller_unknown
             }
             "${controller.host} · ${getString(detail)}"

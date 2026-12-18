@@ -13,3 +13,7 @@
 .externalNativeBuild
 .cxx
 local.properties
+
+# Local firmware and DSP diagnostic artifacts
+/app/src/main/assets/firmware/
+/.scratch/audio-2d-001b/

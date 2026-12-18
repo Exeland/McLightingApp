@@ -6,7 +6,7 @@ import android.util.Log
 import com.google.gson.JsonObject
 
 object LocalModulationStatus {
-    enum class ControllerPhase { CHECKING, AUTHORIZED, CHECK_FAILED, OPENING, PREPARED, CANCELLED, REJECTED, ACTIVE, UNKNOWN, ENDED }
+    enum class ControllerPhase { CHECKING, AUTHORIZED, CHECK_FAILED, OPENING, PREPARED, CANCELLED, REJECTED, ACTIVE, UNKNOWN, ENDED, WAITING_TO_SEND, SENDING_UNCONFIRMED }
     data class Controller(val host: String, val phase: ControllerPhase)
 
     @Volatile var text = ""

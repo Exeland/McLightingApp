@@ -108,18 +108,19 @@ internal class RealtimeRouteObservation {
 
 internal fun openSelectedRealtimeRoute(
     context: Context, expectedDevice: Pair<String, String>?,
-    savedTargets: List<Pair<String, String>>? = null, onInvalidate: () -> Unit
+    savedTargets: List<Pair<String, String>>? = null, subnetBroadcast: Boolean = false, onInvalidate: () -> Unit
 ): SelectedRealtimeRoute? {
     val store = DeviceStore(context)
     val manager = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
-    val device = if (savedTargets == null) store.last()
+    val device = if (subnetBroadcast) null else if (savedTargets == null) store.last()
         else store.devices().firstOrNull { (it.deviceId to it.ip) == expectedDevice }
     val route = controllerRoute(manager)
-    val address = device?.ip?.let(::parseIpv4)
-    val id = device?.deviceId
-    if (device == null || id == null || (expectedDevice != null && expectedDevice != (id to device.ip)) ||
-        address == null || !route.allowsAddress(address)
-    ) {
+    val address = if (subnetBroadcast) route.local
+        ?.takeIf { route.vpn == null && it.prefix < 31 }?.let { it.hosts.last + 1 }
+        else device?.ip?.let(::parseIpv4)
+    val id = if (subnetBroadcast) "" else device?.deviceId
+    if (address == null || id == null || (!subnetBroadcast &&
+            (!route.allowsAddress(address) || (expectedDevice != null && expectedDevice != (id to device?.ip))))) {
         Log.i(REALTIME_TAG, "end=NO_SELECTED_LOCAL_CONTROLLER")
         return null
     }
@@ -157,8 +158,8 @@ internal fun openSelectedRealtimeRoute(
     }
     val prefs = context.getSharedPreferences(com.example.mclightingapp.WiFiConstants.SAVED_DEVICE_PREFERENCES,
         Context.MODE_PRIVATE)
-    fun sameDevice(): Boolean = if (savedTargets == null)
-        store.last()?.let { it.deviceId == id && it.ip == device.ip } == true
+    fun sameDevice(): Boolean = if (subnetBroadcast) true else if (savedTargets == null)
+        store.last()?.let { it.deviceId == id && it.ip == device?.ip } == true
     else {
         val saved = store.devices().map { it.deviceId to it.ip }.toSet()
         savedTargets.all { it in saved }

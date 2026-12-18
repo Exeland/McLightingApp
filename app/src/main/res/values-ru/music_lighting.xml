@@ -25,13 +25,13 @@
     <string name="music_stop">Остановить</string>
     <string name="music_idle">Остановлено</string>
     <string name="music_starting">Подготовка контроллеров и захвата…</string>
-    <string name="music_running">Светомузыка работает</string>
+    <string name="music_running">Передача UDP · приём не подтверждён</string>
     <string name="music_stopping">Остановка…</string>
     <string name="music_error">Сеанс завершён</string>
     <string name="music_reason">%1$s. %2$s</string>
     <string name="music_invalid">Проверьте параметры модуляции.</string>
     <string name="music_permission_denied">Разрешение на захват звука не предоставлено.</string>
-    <string name="music_selection_required">Выберите хотя бы один контроллер и один канал.</string>
+    <string name="music_selection_required">Выберите один контроллер или Broadcast и хотя бы один канал.</string>
     <string name="music_route_changed">Изменился сетевой маршрут до контроллера.</string>
     <string name="music_audio_timeout">От захвата перестали поступать аудиоданные.</string>
     <string name="music_projection_revoked">Разрешение на захват внутреннего звука отозвано.</string>
@@ -58,7 +58,10 @@
     <string name="music_color_mode">Алгоритм RGB</string>
     <string name="music_color_frequency">Доминирующая частота</string>
     <string name="music_color_bands">Энергия полос</string>
-    <string name="music_broadcast">Broadcast (все сохранённые контроллеры в подсети)</string>
+    <string name="music_broadcast">Broadcast (вся подсеть)</string>
     <string name="music_broadcast_network">Для Broadcast нужна локальная подсеть Wi-Fi или Ethernet без VPN.</string>
-    <string name="music_broadcast_no_targets">Для Broadcast сохраните хотя бы один контроллер в текущей подсети.</string>
+    <string name="music_atag_v3_help">Включите ATAG v3 в WEB-настройках контроллера. Broadcast получают все контроллеры подсети с включённым v3, чей IP-фильтр разрешает этот источник.</string>
+    <string name="music_atag_waiting">Ожидание отправки ATAG v3</string>
+    <string name="music_atag_sending">Передача ATAG v3 · приём не подтверждён</string>
+    <string name="music_udp_interrupted">Передача UDP прервана. Для возобновления нажмите Start.</string>
 </resources>

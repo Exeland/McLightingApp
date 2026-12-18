@@ -5,6 +5,8 @@
     <string name="firmware_sdk_unsupported">Версия SDK контроллера несовместима с этим переходом.</string>
     <string name="diagnostic_firmware_sdk">Версия SDK контроллера: %1$s</string>
     <string name="app_name">McLighting</string>
+    <string name="about_app">О приложении</string>
+    <string name="about_app_details">%1$s\nВерсия %2$s</string>
     <string name="devices">Устройства</string>
     <string name="add_device">Добавить устройство</string>
     <string name="no_devices">Нет сохранённых устройств</string>

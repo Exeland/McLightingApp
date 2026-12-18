@@ -28,7 +28,9 @@ internal class AudioProcessingFactory(private val app: Application) {
         val udp = modulation && intent.getBooleanExtra(AudioCaptureRequest.UDP, false)
         val rate = intent.getIntExtra(AudioCaptureRequest.RATE, 25)
         val local = modulation && !udp && intent.getBooleanExtra(AudioCaptureRequest.LOCAL, false)
-        val expected = if (modulation) checkNotNull(intent.getStringExtra(AudioCaptureRequest.DEVICE_ID)) to
+        val independentBroadcast = direct &&
+            intent.getBooleanExtra(AudioCaptureRequest.DIRECT_BROADCAST, false)
+        val expected = if (modulation && !independentBroadcast) checkNotNull(intent.getStringExtra(AudioCaptureRequest.DEVICE_ID)) to
             checkNotNull(intent.getStringExtra(AudioCaptureRequest.ADDRESS)) else null
         val captureOnly = intent.getBooleanExtra(CAPTURE_ONLY_EXTRA, java.io.File(app.filesDir, "audio-capture-only").isFile)
         val probe = StallProbe(app, !modulation && captureOnly)
@@ -47,7 +49,7 @@ internal class AudioProcessingFactory(private val app: Application) {
                     val ids = checkNotNull(intent.getStringArrayExtra(AudioCaptureRequest.DIRECT_IDS))
                     val hosts = checkNotNull(intent.getStringArrayExtra(AudioCaptureRequest.DIRECT_HOSTS))
                     DirectUdpRun(app, rate, checkNotNull(intent.getStringExtra(AudioCaptureRequest.DIRECT_SETTINGS)),
-                        password, ids.zip(hosts), onActive, onStop, probe,
+                        ids.zip(hosts), onActive, onStop, probe,
                         intent.getBooleanExtra(AudioCaptureRequest.SAVED_TARGETS, false),
                         intent.getBooleanExtra(AudioCaptureRequest.DIRECT_BROADCAST, false))
                 }

@@ -5,6 +5,8 @@
     <string name="firmware_sdk_unsupported">The reported SDK version is incompatible with this migration.</string>
     <string name="diagnostic_firmware_sdk">Controller SDK version: %1$s</string>
     <string name="app_name">McLighting</string>
+    <string name="about_app">About App</string>
+    <string name="about_app_details">%1$s\nVersion %2$s</string>
     <string name="devices">Devices</string>
     <string name="add_device">Add device</string>
     <string name="no_devices">No saved devices</string>
