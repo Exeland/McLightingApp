@@ -2,6 +2,14 @@
 
 McLightingApp — Android-приложение для обнаружения и управления светодиодными контроллерами McLighting в локальной сети. Объединяет WEB-интерфейс контроллера, нативное управление подключением, музыкальную подсветку, камеру смартфона для LED Map и обновление совместимой прошивки.
 
+## Скачать приложение
+
+**Последний опубликованный выпуск — McLightingApp 1.0.0-rc.1 (Pre-release).**
+
+- [Скачать APK для Android](https://github.com/Exeland/McLightingApp/releases/download/android-v1.0.0-rc.1/McLightingApp.apk)
+- [Описание выпуска и контрольные суммы](https://github.com/Exeland/McLightingApp/releases/tag/android-v1.0.0-rc.1)
+- [Все выпуски](https://github.com/Exeland/McLightingApp/releases)
+
 ## Возможности
 
 - **Поиск устройств.** Автоматическое обнаружение контроллеров по Wi-Fi или Ethernet, ручной поиск по IPv4-адресу или диапазону, список сохранённых устройств с пользовательскими именами.
