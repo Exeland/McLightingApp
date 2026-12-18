@@ -1,1 +1,17 @@
-audio-core/src/test/reference-js/**/*.mjs text eol=lf
+# Keep byte-for-byte reference snapshots for the canonical SHA-256 checks.
+/audio-core/src/test/reference-js/audio_analyzer.mjs -text
+/audio-core/src/test/reference-js/audio_modulator.mjs -text
+/audio-core/src/test/reference-js/audio_protocol.mjs -text
+/audio-core/src/test/reference-js/direct/audio_direct_atag.mjs -text
+/audio-core/src/test/reference-js/direct/audio_direct_stream.mjs -text
+/audio-core/src/test/reference-js/direct/band-color.mjs -text
+/audio-core/src/test/reference-js/direct-pcm.mjs -text
+/audio-core/src/test/reference-js/local-pcm.mjs -text
+/audio-core/src/test/reference-js/pcm-bridge.mjs -text
+/audio-core/src/test/reference-js/realtime-pcm.mjs -text
+/audio-core/src/test/reference-js/udp-pcm.mjs -text
+/audio-core/src/test/reference-js/v1/audio_analyzer.mjs -text
+/audio-core/src/test/reference-js/v1/audio_local_controller.mjs -text
+/audio-core/src/test/reference-js/v1/audio_modulator.mjs -text
+/audio-core/src/test/reference-js/v1/audio_music_analysis.mjs -text
+/audio-core/src/test/reference-js/v1/audio_udp_controller.mjs -text
